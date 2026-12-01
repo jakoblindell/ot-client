@@ -26,6 +26,7 @@
 #include <framework/core/application.h>
 #include "browserwindow.h"
 #include <framework/core/clock.h>
+#include <framework/graphics/graphics.h>
 #include <framework/core/eventdispatcher.h>
 #include <framework/core/resourcemanager.h>
 #include <framework/util/crypt.h>
@@ -176,6 +177,12 @@ static float wantedPixelRatio(float device, float maxRatio) {
 }
 
 void BrowserWindow::applyCanvasSize(bool force) {
+    // A canvas cannot be resized while its GL context is lost (Emscripten
+    // reads the context's viewport): done when the context is back
+    if (g_graphics.isContextLost()) {
+        m_canvasSizePending = true;
+        return;
+    }
     double w, h;
     emscripten_get_element_css_size("#canvas", &w, &h);
     m_devicePixelRatio = std::max(1.f, static_cast<float>(emscripten_get_device_pixel_ratio()));
@@ -219,6 +226,49 @@ void BrowserWindow::internalInitGL() {
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE ctx = emscripten_webgl_create_context("#canvas", &attr);
     emscripten_webgl_make_context_current(ctx);
 
+    // The browser can lose the GL context (iOS Safari, Android Chrome: a
+    // page in the background) and give it back empty (ot-client#142).
+    // Cancelling "lost" lets it come back. The canvas is this thread's (an
+    // OffscreenCanvas), and so are its events. Here Emscripten's own state
+    // for the context is set up again; the game's graphics in poll().
+    // clang-format off
+    EM_ASM({
+        var context = GL.currentContext;
+        var canvas = context && context.GLctx && context.GLctx.canvas;
+        if (!canvas || !canvas.addEventListener) {
+            console.warn("No GL context events on this thread: a lost context is not restored");
+            return;
+        }
+        var events = $0 >> 2;
+        canvas.addEventListener("webglcontextlost", function (ev) {
+            ev.preventDefault();
+            Atomics.or(HEAP32, events, 1);
+        });
+        canvas.addEventListener("webglcontextrestored", function () {
+            var gl = context.GLctx;
+            // the old context's objects are gone: their names name nothing
+            [GL.buffers, GL.programs, GL.framebuffers, GL.renderbuffers, GL.textures, GL.shaders,
+             GL.vaos, GL.queries, GL.samplers, GL.transformFeedbacks, GL.syncs].forEach(function (table) {
+                if (table) table.fill(null);
+            });
+            // enable the extensions again, new buffers for client-side vertex arrays,
+            // and the new context's default state
+            context.initExtensionsDone = false;
+            GL.initExtensions(context);
+            GL.generateTempBuffers(false, context);
+            context.clientBuffers.forEach(function (buffer) {
+                buffer.enabled = false;
+                buffer.clientside = false;
+            });
+            gl.currentArrayBufferBinding = gl.currentElementArrayBufferBinding = 0;
+            gl.currentPixelPackBufferBinding = gl.currentPixelUnpackBufferBinding = 0;
+            GL.unpackAlignment = 4;
+            GL.unpackRowLength = 0;
+            Atomics.or(HEAP32, events, 2);
+        });
+    }, &m_glContextEvents);
+    // clang-format on
+
 
     glViewport(0, 0, int(w), int(h));
 }
@@ -230,6 +280,19 @@ void BrowserWindow::poll() {
     if (m_pixelRatioChanged.exchange(false)) {
         m_maxPixelRatio = m_wantedMaxPixelRatio;
         applyCanvasSize(true);
+    }
+
+    // (both can come between two frames)
+    if (const int32_t events = m_glContextEvents.exchange(0)) {
+        if (events & GL_CONTEXT_LOST)
+            g_graphics.contextLost();
+        if (events & GL_CONTEXT_RESTORED) {
+            g_graphics.contextRestored();
+            if (m_canvasSizePending) {
+                m_canvasSizePending = false;
+                applyCanvasSize(true);
+            }
+        }
     }
 
 
@@ -321,9 +384,16 @@ extern "C" {
 }
 
 void BrowserWindow::handleMouseCallback(int eventType, const EmscriptenMouseEvent* mouseEvent) {
-    if (!m_usingTouch && mouseEvent->screenX != 0 && mouseEvent->screenY != 0 && mouseEvent->clientX != 0 && mouseEvent->clientY != 0 && mouseEvent->targetX != 0 && mouseEvent->targetY != 0) {
+    // Every mouse event here is a real mouse, trackpad or pen: the mouse
+    // events a browser makes up from a touch are dropped in shell.html, per
+    // event, so touch and mouse can take turns in one session (ot-client#143)
+    if (mouseEvent->screenX != 0 && mouseEvent->screenY != 0 && mouseEvent->clientX != 0 && mouseEvent->clientY != 0 && mouseEvent->targetX != 0 && mouseEvent->targetY != 0) {
         int button = mouseEvent->button;
-        g_dispatcher.addEvent([this, eventType, button] {
+        const Point pos(mouseEvent->clientX * m_pixelRatio / m_displayDensity, mouseEvent->clientY * m_pixelRatio / m_displayDensity);
+        g_dispatcher.addEvent([this, eventType, button, pos] {
+            // press where the mouse is, not where the last finger was
+            if (pos != m_inputEvent.mousePos)
+                sendMouseEvent(Fw::MouseMoveInputEvent, Fw::MouseNoButton, pos);
             m_inputEvent.reset();
             m_inputEvent.type = (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN) ? Fw::MousePressInputEvent : Fw::MouseReleaseInputEvent;
             switch (button) {
@@ -388,8 +458,6 @@ namespace {
 }
 
 void BrowserWindow::handleTouchCallback(int eventType, const EmscriptenTouchEvent* event) {
-    m_usingTouch = true;
-
     // The event is only valid during this callback: copy the fingers that
     // changed (started, moved or ended) before handing them to the main loop
     std::vector<std::pair<int64_t, Point>> touches;
@@ -426,9 +494,9 @@ void BrowserWindow::touchStart(const int64_t id, const Point& pos) {
         return;
 
     m_mouseTouchId = id;
-    sendTouchMouseEvent(Fw::MouseMoveInputEvent, Fw::MouseNoButton, pos);
+    sendMouseEvent(Fw::MouseMoveInputEvent, Fw::MouseNoButton, pos);
     m_mouseButtonStates |= 1 << Fw::MouseLeftButton;
-    sendTouchMouseEvent(Fw::MousePressInputEvent, Fw::MouseLeftButton, pos);
+    sendMouseEvent(Fw::MousePressInputEvent, Fw::MouseLeftButton, pos);
 }
 
 void BrowserWindow::touchMove(const int64_t id, const Point& pos) {
@@ -443,7 +511,7 @@ void BrowserWindow::touchMove(const int64_t id, const Point& pos) {
     if (touch.onControl)
         g_ui.touchMove(id, pos);
     else if (id == m_mouseTouchId)
-        sendTouchMouseEvent(Fw::MouseMoveInputEvent, Fw::MouseNoButton, pos);
+        sendMouseEvent(Fw::MouseMoveInputEvent, Fw::MouseNoButton, pos);
 }
 
 void BrowserWindow::touchEnd(const int64_t id, const Point& pos, const bool cancelled) {
@@ -463,7 +531,7 @@ void BrowserWindow::touchEnd(const int64_t id, const Point& pos, const bool canc
         return;
 
     m_mouseTouchId = -1;
-    sendTouchMouseEvent(Fw::MouseMoveInputEvent, Fw::MouseNoButton, pos);
+    sendMouseEvent(Fw::MouseMoveInputEvent, Fw::MouseNoButton, pos);
     // Input events are handled on a later dispatcher cycle; keep the button
     // down until the release has been handled, as for the mouse
     g_dispatcher.addEvent([this] { m_mouseButtonStates &= ~(1 << Fw::MouseLeftButton); });
@@ -473,16 +541,16 @@ void BrowserWindow::touchEnd(const int64_t id, const Point& pos, const bool canc
         // the menu instead of also walking or using
         g_ui.cancelMousePress();
         if (longPress) {
-            sendTouchMouseEvent(Fw::MousePressInputEvent, Fw::MouseRightButton, pos);
-            sendTouchMouseEvent(Fw::MouseReleaseInputEvent, Fw::MouseRightButton, pos);
+            sendMouseEvent(Fw::MousePressInputEvent, Fw::MouseRightButton, pos);
+            sendMouseEvent(Fw::MouseReleaseInputEvent, Fw::MouseRightButton, pos);
         }
         return;
     }
 
-    sendTouchMouseEvent(Fw::MouseReleaseInputEvent, Fw::MouseLeftButton, pos);
+    sendMouseEvent(Fw::MouseReleaseInputEvent, Fw::MouseLeftButton, pos);
 }
 
-void BrowserWindow::sendTouchMouseEvent(const Fw::InputEventType type, const Fw::MouseButton button, const Point& pos) {
+void BrowserWindow::sendMouseEvent(const Fw::InputEventType type, const Fw::MouseButton button, const Point& pos) {
     m_inputEvent.reset(type);
     m_inputEvent.mouseButton = button;
     m_inputEvent.mouseMoved = pos - m_inputEvent.mousePos;
