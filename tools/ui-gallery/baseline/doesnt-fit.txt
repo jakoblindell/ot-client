@@ -1,0 +1,2 @@
+# Doesn't-fit findings the baseline already has (tools/ui-gallery/gallery.js --update).
+# A pull request fails only on findings that are not listed here.
