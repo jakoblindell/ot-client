@@ -84,7 +84,7 @@ private:
     void touchStart(int64_t id, const Point& pos);
     void touchMove(int64_t id, const Point& pos);
     void touchEnd(int64_t id, const Point& pos, bool cancelled);
-    void sendTouchMouseEvent(Fw::InputEventType type, Fw::MouseButton button, const Point& pos);
+    void sendMouseEvent(Fw::InputEventType type, Fw::MouseButton button, const Point& pos);
 
     struct Touch
     {
@@ -95,7 +95,6 @@ private:
     };
 
     bool m_running;
-    bool m_usingTouch = false;
     // Canvas pixels per CSS pixel: the device's ratio, at most m_maxPixelRatio
     float m_pixelRatio = 1.f;
     float m_maxPixelRatio = 1.f;
@@ -104,6 +103,12 @@ private:
     // set from Lua's thread; the window's own thread (poll) applies it
     std::atomic<float> m_wantedMaxPixelRatio{ 1.f };
     std::atomic<bool> m_pixelRatioChanged{ false };
+    // The GL context lost / back (ot-client#142): set by the canvas's events,
+    // handled in poll()
+    enum : int32_t { GL_CONTEXT_LOST = 1, GL_CONTEXT_RESTORED = 2 };
+    std::atomic<int32_t> m_glContextEvents{ 0 };
+    // the screen changed size while the context was lost
+    bool m_canvasSizePending = false;
     void applyCanvasSize(bool force);
     std::unordered_map<int64_t, Touch> m_touches;
     // The finger that acts as the mouse (fingers on touch controls do not)
