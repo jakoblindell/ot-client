@@ -21,6 +21,7 @@ local shownForSetup = false -- (the backpack panel, shown to be placed)
 local steps -- the steps of the setup running (nil: not running)
 local current
 local resumeAt -- a setup cut short by a reconnect: character, orientation, step
+local offeredFor -- the orientation the open offer is about (nil: none open)
 
 local function root()
     return modules.game_interface.getRootPanel()
@@ -37,14 +38,15 @@ local function setupDone()
     return all[name] and all[name][orientation()]
 end
 
-local function markDone()
+-- (which: the orientation; the one on the screen when not given)
+local function markDone(which)
     local name = g_game.getCharacterName()
     if not name or name == '' then
         return
     end
     local all = g_settings.getNode(SETUP_SETTING) or {}
     all[name] = all[name] or {}
-    all[name][orientation()] = true
+    all[name][which or orientation()] = true
     g_settings.setNode(SETUP_SETTING, all)
     g_settings.save()
 end
@@ -54,6 +56,7 @@ local function closeSheet()
         sheet:destroy()
         sheet = nil
     end
+    offeredFor = nil
 end
 
 -- A sheet with a title, a text and two buttons
@@ -318,6 +321,19 @@ end)
 -- On login and after turning the screen: offered once per character and
 -- orientation, unless the player already arranged this orientation
 function offerUiSetup()
+    -- An open offer is about the orientation it was made in. After the
+    -- phone turned, it is made again for the one now on the screen (or not
+    -- at all, when that one is arranged already), so that its title and its
+    -- buttons are about what the player sees.
+    if offeredFor and offeredFor ~= orientation() then
+        closeSheet()
+        offerUiSetup()
+        -- (no offer now: an outfit screen that waited for it opens)
+        if not isUiSetupBusy() then
+            outfitSheetAfterSetup()
+        end
+        return
+    end
     if steps or sheet or not g_game.isOnline() or setupDone() then
         return
     end
@@ -336,13 +352,15 @@ function offerUiSetup()
         markDone()
         return
     end
-    local other = orientation() == 'portrait' and 'landscape' or 'portrait'
+    local this = orientation()
+    local other = this == 'portrait' and 'landscape' or 'portrait'
     local name = g_game.getCharacterName()
     local all = g_settings.getNode(SETUP_SETTING) or {}
     local again = all[name] and all[name][other]
-    local title = again and tr('Set up %s too?', tr(orientation())) or tr("Let's build your UI")
+    local title = again and tr('Set up %s too?', tr(this)) or tr("Let's build your UI")
     showSheet(title, 'Place the movement control, hotbar, backpack and chat where they suit your hands and screen, one at a time. You can change everything later.',
-        'Use the default', markDone, 'Start', startSteps)
+        'Use the default', function() markDone(this) end, 'Start', startSteps)
+    offeredFor = this
 end
 
 -- Logged out in the middle of it: the pieces still to come are shown again.
