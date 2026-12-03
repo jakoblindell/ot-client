@@ -11,11 +11,19 @@
 --     or stack, onto a tab to put it in that container. Moving a stack asks
 --     how many (the move sheet), with < name > to pick another container.
 --   - Long press a tab: name it (kept on this device for the character),
---     close it, or close the others.
+--     close it, or close the others. A name belongs to the bag itself, by
+--     the id the game server gives every container you carry (extended
+--     opcode 108), so it stays with the bag wherever it is moved; from a
+--     server without those ids, by the bag's place (inventory slot and
+--     slots), as before.
 -- The classic container windows (game_containers) still exist but are kept
 -- out of sight.
 
 local NAMES_SETTING = 'client_containers_names'
+-- "cid ownId slot:id slot:id ...": the ids of an open container and of the
+-- containers in it (0: none), after it opens and after each change in it
+local CONTAINER_IDS_OPCODE = 108
+local serverIds -- the server sent container ids in this game
 -- characters of a bag's name shown on its slot
 local NAME_CHARS = 4
 local SLOT = 34
@@ -23,7 +31,9 @@ local SPACING = 0
 
 local window
 local holder -- the classic container windows, hidden
-local tabs = {} -- { container = c, key = 'inv3/7' or nil, ground = bool, seen = n }
+-- { container = c, key = 'inv3/7' or nil (where it sits), ground = bool,
+--   uid = its id from the server, ids = { slot -> id } of the containers in it }
+local tabs = {}
 local shown -- container id
 local firstTab = 1
 local menu, moveSheet, renameSheet
@@ -113,6 +123,25 @@ local function locationKey(pos)
     return nil
 end
 
+-- The key of a container's name: "id:<its id>" once the server said it (the
+-- name stays with the bag), else where it sits, as from a server without
+-- ids. A container the server gave no id (one on the ground) has none.
+local function nameKey(tab)
+    if tab.ids then
+        return tab.uid and ('id:' .. tab.uid) or nil
+    end
+    return tab.key
+end
+
+-- The key of the name of the container in a tab's slot (0-based), if it is one
+local function slotKey(tab, slot)
+    if tab.ids then
+        local id = tab.ids[slot]
+        return id and ('id:' .. id) or nil
+    end
+    return tab.key and (tab.key .. '/' .. slot) or nil
+end
+
 -- Where to move an item to put it in a container: its first free slot.
 -- (Slot 0 may hold a bag, and a move onto a bag puts the item inside it.)
 local function intoPosition(container)
@@ -122,7 +151,7 @@ end
 
 local function displayName(tab)
     local _, names = namesNode()
-    local custom = nameAt(names, tab.key)
+    local custom = nameAt(names, nameKey(tab))
     if custom then
         return custom
     end
@@ -233,7 +262,7 @@ local function renderGrid()
         local item = container:getItem(slot)
         widget:setItem(item)
         -- a bag you named: the start of its name along the bottom
-        local custom = item and item:isContainer() and tab.key and nameAt(names, tab.key .. '/' .. slot)
+        local custom = item and item:isContainer() and nameAt(names, slotKey(tab, slot))
         if custom then
             g_ui.createWidget('ContainersSlotName', widget):setText(custom:sub(1, NAME_CHARS))
         end
@@ -419,7 +448,7 @@ openMenu = function(item, tab)
         end
     else
         panel:getChildById('title'):setText(displayName(tab))
-        if tab.key then
+        if nameKey(tab) then
             addMenuButton(rows, 'Rename', function() openRename(tab) end, 'OtButtonPrimary')
         end
         addMenuButton(rows, 'Close', function() g_game.close(tab.container) end)
@@ -585,9 +614,10 @@ openRename = function(tab)
     end
     local function save()
         local all, names = namesNode()
-        if all and tab.key then
+        local key = nameKey(tab)
+        if all and key then
             local text = edit:getText():trim()
-            names[tab.key] = text ~= '' and text or nil
+            names[key] = text ~= '' and text or nil
             g_settings.setNode(NAMES_SETTING, all)
             g_settings.save()
         end
@@ -649,8 +679,11 @@ local function onOpen(container, previousContainer)
         quietNext = nil
         local entry = { container = container, ground = false, key = locationKey(pos), quiet = true }
         table.insert(quietTabs, entry)
+        -- (by its id once the server says it, onContainerIds; by its place
+        -- from a server without ids)
+        entry.newName = name
         local all, names = namesNode()
-        if all and entry.key then
+        if all and entry.key and not serverIds then
             names[entry.key] = name
             g_settings.setNode(NAMES_SETTING, all)
             g_settings.save()
@@ -735,7 +768,60 @@ local function onUpdateItem(container, slot, item)
     onChange(container)
 end
 
+-- The server's ids of an open container and of the containers in it. Names
+-- kept by place (before the ids, or from a server without them) move to the
+-- ids the first time they are seen: the container's own, and those of the
+-- bags in its slots
+local function onContainerIds(protocol, opcode, buffer)
+    local cid, own, rest = buffer:match('^(%d+) (%d+) ?(.*)$')
+    local tab = cid and anyTab(tonumber(cid))
+    if not tab then
+        return
+    end
+    serverIds = true
+    own = tonumber(own)
+    tab.uid = own > 0 and own or nil
+    tab.ids = {}
+    for slot, id in rest:gmatch('(%d+):(%d+)') do
+        tab.ids[tonumber(slot)] = tonumber(id)
+    end
+    local all, names = namesNode()
+    if all then
+        local changed = false
+        local function move(oldKey, newKey)
+            if oldKey and newKey and names[oldKey] ~= nil then
+                if names[newKey] == nil then
+                    names[newKey] = names[oldKey]
+                end
+                names[oldKey] = nil
+                changed = true
+            end
+        end
+        local newKey = nameKey(tab)
+        if tab.newName and newKey then
+            -- opened for the loot (openQuietly): it takes that name
+            names[newKey] = tab.newName
+            changed = true
+        end
+        tab.newName = nil
+        move(tab.key, newKey)
+        if tab.key then
+            for slot, id in pairs(tab.ids) do
+                move(tab.key .. '/' .. slot, 'id:' .. id)
+            end
+        end
+        if changed then
+            g_settings.setNode(NAMES_SETTING, all)
+            g_settings.save()
+        end
+    end
+    if window and not tab.quiet then
+        render()
+    end
+end
+
 local function onGameEnd()
+    serverIds = nil
     tabs = {}
     quietTabs = {}
     quietNext = nil
@@ -792,7 +878,7 @@ function getNamedContainers()
     local list = {}
     for _, group in ipairs({ tabs, quietTabs }) do
         for _, tab in ipairs(group) do
-            local custom = nameAt(names, tab.key)
+            local custom = nameAt(names, nameKey(tab)) or (not tab.ids and tab.newName) or nil
             if custom and not tab.container:isClosed() then
                 table.insert(list, { name = custom, container = tab.container, quiet = tab.quiet })
             end
@@ -904,6 +990,7 @@ function init()
         onAddItem = onChange, onRemoveItem = onChange, onUpdateItem = onUpdateItem })
     connect(g_game, { onGameEnd = onGameEnd })
     connect(root(), { onGeometryChange = relayout })
+    ProtocolGame.registerExtendedOpcode(CONTAINER_IDS_OPCODE, onContainerIds)
     for _, container in pairs(g_game.getContainers()) do
         onOpen(container)
     end
@@ -917,6 +1004,7 @@ function terminate()
         onAddItem = onChange, onRemoveItem = onChange, onUpdateItem = onUpdateItem })
     disconnect(g_game, { onGameEnd = onGameEnd })
     disconnect(root(), { onGeometryChange = relayout })
+    ProtocolGame.unregisterExtendedOpcode(CONTAINER_IDS_OPCODE)
     if savedUse then
         g_game.use, g_game.open = savedUse, savedOpen
         savedUse, savedOpen = nil, nil
