@@ -22,7 +22,7 @@ local SETTINGS = {
             { key = 'moveStack', kind = 'toggle', text = 'Move whole stacks',
                 help = 'Dragging a stack of items moves all of it without asking how many.' },
             { key = 'showUnopenedCorpses', kind = 'toggle', text = 'Shine on my unopened corpses',
-                help = 'Corpses of monsters you killed shine until you open them.' },
+                help = 'Corpses of monsters you or your party killed shine until one of you opens them.' },
             { key = 'hideSpellWordsInChat', kind = 'toggle', text = 'Hide spell words in chat',
                 help = 'Spell words (exura, utani hur...) are not shown in the chat.' },
             { key = 'blueNpcNames', kind = 'toggle', text = 'Blue NPC names',
