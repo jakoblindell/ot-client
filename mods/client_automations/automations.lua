@@ -514,6 +514,33 @@ local triedAt = setmetatable({}, { __mode = 'k' })
 -- seconds.") leaves the corpse out until the protection ends
 local skinTriedAt = setmetatable({}, { __mode = 'k' })
 local SKIN_RETRY = 3000
+-- A skin the server refused because you cannot carry it (ot-client#200):
+-- the corpse is left unchanged, so it is opened and looted instead, and the
+-- knife or stake is tried again only once your free capacity rises or your
+-- bags change. corpse mark -> { free = free capacity, bags = bagsChanged }
+local skinRefused = setmetatable({}, { __mode = 'k' })
+local lastSkin -- { mark = corpse mark, at = millis }: the last try
+local SKIN_REFUSAL_WINDOW = 1000
+-- the game server's messages for a move that fails for capacity or room
+local SKIN_REFUSALS = {
+    ['This object is too heavy for you to carry.'] = true,
+    ['There is not enough room.'] = true,
+    ['You cannot put more objects in this container.'] = true,
+}
+-- counts items leaving your bags or slots (room may have been made)
+local bagsChanged = 0
+
+local function skinStillRefused(mark, player)
+    local refused = skinRefused[mark]
+    if not refused then
+        return false
+    end
+    if player:getFreeCapacity() > refused.free or bagsChanged ~= refused.bags then
+        skinRefused[mark] = nil
+        return false
+    end
+    return true
+end
 
 -- A tool in a hand, the ammo slot or your open bags
 local function findTool(id)
@@ -547,10 +574,11 @@ local function openCorpseStep()
         local skinning = false
         if near and isOn('stakeSkin') then
             for tool, corpses in pairs(SKINNING) do
-                local carried = corpses[corpse.item:getId()] and findTool(tool)
+                local carried = corpses[corpse.item:getId()] and not skinStillRefused(corpse.mark, player) and findTool(tool)
                 if carried then
                     if now - (skinTriedAt[corpse.mark] or 0) > SKIN_RETRY then
                         skinTriedAt[corpse.mark] = now
+                        lastSkin = { mark = corpse.mark, at = now }
                         classic.useOnMyCorpse(carried, corpse)
                         return
                     end
@@ -606,6 +634,7 @@ end
 local ammoInSlot
 
 local function onInventoryChange(player, slot, item)
+    bagsChanged = bagsChanged + 1
     if slot ~= InventorySlotAmmo then
         return
     end
@@ -626,7 +655,21 @@ local function onInventoryChange(player, slot, item)
     end, MOVE_DELAY)
 end
 
+local function onContainerRemoveItem(container)
+    if not isGround(container) then
+        bagsChanged = bagsChanged + 1
+    end
+end
+
 local function onTextMessage(mode, text)
+    -- the knife or stake refused for capacity or room: that corpse is left
+    -- out of skinning (the message is shown, once)
+    if lastSkin and SKIN_REFUSALS[text] and g_clock.millis() - lastSkin.at <= SKIN_REFUSAL_WINDOW then
+        local player = g_game.getLocalPlayer()
+        skinRefused[lastSkin.mark] = { free = player and player:getFreeCapacity() or 0, bags = bagsChanged }
+        lastSkin = nil
+        return
+    end
     -- our own meal: no need to say so
     if text == 'You are full.' and g_clock.millis() - lastEatAt < 2000 then
         return true
@@ -691,7 +734,7 @@ function close()
 end
 
 local HELP = 'Open corpse: a corpse of a monster you or your party killed opens when you stand next to it.\n' ..
-    'Stake/skin: with an obsidian knife or blessed stake in your bags, a minotaur, lizard, dragon, behemoth, bone beast, vampire or demon corpse of a kill by you or your party is skinned or staked when you stand next to it.\n' ..
+    'Stake/skin: with an obsidian knife or blessed stake in your bags, a minotaur, lizard, dragon, behemoth, bone beast, vampire or demon corpse of a kill by you or your party is skinned or staked when you stand next to it. When you cannot carry the skin, the corpse is opened instead; skinning is tried again once you have more free capacity or room in your bags.\n' ..
     'Auto-turn: a strike, wave or beam (hotbar or typed) first turns you to your target.\n' ..
     'Mana sound: a chime when your mana is full (on a touch screen, Volume in the Settings sets how loud).\n' ..
     'Loot gold / food: coins or food from a corpse you open go to your loot container, onto a stack of the same kind when there is one.\n' ..
@@ -1240,6 +1283,8 @@ local function onGameStart()
     end
     triedAt = setmetatable({}, { __mode = 'k' })
     skinTriedAt = setmetatable({}, { __mode = 'k' })
+    skinRefused = setmetatable({}, { __mode = 'k' })
+    lastSkin = nil
     corpseEvent = cycleEvent(openCorpseStep, CORPSE_EVERY)
     scheduleEvent(eat, 5000)
 end
@@ -1261,6 +1306,7 @@ function init()
     g_ui.importStyle('automations')
     -- first: a handler that returns true ends the others' turn
     connect(Container, { onOpen = onContainerOpen }, true)
+    connect(Container, { onRemoveItem = onContainerRemoveItem })
     -- first: a handler that returns true ends the others' turn
     connect(LocalPlayer, { onInventoryChange = onInventoryChange, onManaChange = onManaChange }, true)
     originalTalk = g_game.talk
@@ -1282,6 +1328,7 @@ end
 
 function terminate()
     disconnect(Container, { onOpen = onContainerOpen })
+    disconnect(Container, { onRemoveItem = onContainerRemoveItem })
     disconnect(LocalPlayer, { onInventoryChange = onInventoryChange, onManaChange = onManaChange })
     if g_game.talk == onTalk then
         g_game.talk = originalTalk
