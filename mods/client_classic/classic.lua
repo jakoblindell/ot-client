@@ -276,7 +276,8 @@ local function applyDefaults()
 end
 
 -- 7.x servers send no sounds; the client's own (button clicks, ...) stay
--- off as well, every start (the Sound settings are hidden)
+-- off as well, every start (the Sound settings are hidden). The mana sound
+-- (client_automations) has a volume of its own: the hub's Volume
 local function muteSounds()
     local options = modules.client_options
     if options and options.setOption then

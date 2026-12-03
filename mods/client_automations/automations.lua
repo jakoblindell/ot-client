@@ -628,7 +628,7 @@ end
 local HELP = 'Open corpse: a corpse of a monster you or your party killed opens when you stand next to it.\n' ..
     'Stake/skin: with an obsidian knife or blessed stake in your bags, a minotaur, lizard, dragon, behemoth, bone beast, vampire or demon corpse of a kill by you or your party is skinned or staked when you stand next to it.\n' ..
     'Auto-turn: a strike, wave or beam (hotbar or typed) first turns you to your target.\n' ..
-    'Mana sound: a chime when your mana is full.\n' ..
+    'Mana sound: a chime when your mana is full (on a touch screen, Volume in the Settings sets how loud).\n' ..
     'Loot gold / food: coins or food from a corpse you open go to your loot container, onto a stack of the same kind when there is one.\n' ..
     'Change gold: when looting makes a stack of 100 gold or platinum coins, it becomes the next coin. Coins you carry or change yourself are never touched.\n' ..
     'Eat food: eats after you log in and every two minutes.\n' ..
@@ -1114,11 +1114,19 @@ local function onTalkChannel(mode, channel, words, ...)
     return originalTalkChannel(mode, channel, words, ...)
 end
 
--- Mana full sound
-local function onManaChange(player, mana, maxMana, oldMana)
-    -- (not at login: mana comes from 0 then)
-    if not isOn('manaSound') or not g_sounds or maxMana <= 0 or mana < maxMana or
-        not oldMana or oldMana <= 0 or oldMana >= maxMana then
+-- Mana full sound, at the volume of the hub's Volume (kept on this device;
+-- the only sound this client plays: the client's own sounds and the master
+-- volume stay off, client_classic)
+local VOLUME_SETTING = 'client_automations_volume'
+
+function getVolume()
+    local volume = g_settings.exists(VOLUME_SETTING) and g_settings.getNumber(VOLUME_SETTING) or 100
+    return math.max(0, math.min(100, volume))
+end
+
+local function playManaSound()
+    local volume = getVolume()
+    if not g_sounds or volume <= 0 then
         return
     end
     -- (the client's own sounds stay off: this channel only)
@@ -1128,9 +1136,25 @@ local function onManaChange(player, mana, maxMana, oldMana)
     local channel = g_sounds.getChannel(SoundChannels.Bot)
     if channel then
         channel:setEnabled(true)
-        channel:setGain(1)
+        channel:setGain(volume / 100)
         channel:play(MANA_SOUND, 0, 1.0)
     end
+end
+
+-- (the sound plays once at the new volume, to hear it)
+function setVolume(volume)
+    g_settings.set(VOLUME_SETTING, math.max(0, math.min(100, volume)))
+    g_settings.save()
+    playManaSound()
+end
+
+local function onManaChange(player, mana, maxMana, oldMana)
+    -- (not at login: mana comes from 0 then)
+    if not isOn('manaSound') or maxMana <= 0 or mana < maxMana or
+        not oldMana or oldMana <= 0 or oldMana >= maxMana then
+        return
+    end
+    playManaSound()
 end
 
 -- Module ------------------------------------------------------------------------

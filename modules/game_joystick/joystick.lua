@@ -40,7 +40,6 @@ local overlay
 local keypad
 local keypadUpdateEvent
 local keypadMousePos = {x=0.5, y=0.5}
-local firstStep = true
 -- The keypad gets its own finger (touch-control), so the mouse button state
 -- does not say whether it is held
 local keypadHeld = false
@@ -144,7 +143,6 @@ function onKeypadTouchPress(widget, pos, button)
   keypadMousePos = {x=(pos.x - widget:getPosition().x) / widget:getWidth(), 
                     y=(pos.y - widget:getPosition().y) / widget:getHeight()}
 
-  firstStep = true
   keypadHeld = true
   turnTouch = nil
   wantedTurn = nil
@@ -168,7 +166,6 @@ function onKeypadTouchRelease(widget, pos, button)
   keypadMousePos = {x=(pos.x - widget:getPosition().x) / widget:getWidth(), 
                     y=(pos.y - widget:getPosition().y) / widget:getHeight()}
 
-  firstStep = false
   keypadHeld = false
   executeWalk()
   removeEvent(keypadUpdateEvent)
@@ -301,7 +298,7 @@ function executeWalk()
   end
   highlight(dir)
   if dir and moveListener then
-    moveListener(dir, firstStep)
+    moveListener(dir)
   end
 end
 

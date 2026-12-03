@@ -204,6 +204,17 @@ end
 
 local openMenu, openMove
 
+-- A stack dropped on a slot or a tab: all of it with "Move whole stacks"
+-- (client_options), else the move sheet asks how many
+local function moveStack(item, toPos)
+    local options = modules.client_options
+    if options and options.getOption and options.getOption('moveStack') then
+        g_game.move(item, toPos, item:getCount())
+    else
+        openMove(item, toPos)
+    end
+end
+
 local function renderGrid()
     local grid = window:getChildById('grid')
     grid:destroyChildren()
@@ -281,7 +292,7 @@ local function renderTabs()
             end
             local toPos = intoPosition(tab.container)
             if item:getCount() > 1 then
-                openMove(item, toPos)
+                moveStack(item, toPos)
             else
                 g_game.move(item, toPos, 1)
             end
@@ -884,11 +895,10 @@ function init()
         return savedOpen(item, ...)
     end
 
-    -- moving a stack (a drop on a slot) asks with the move sheet
+    -- moving a stack (a drop on a slot, the map) asks with the move sheet,
+    -- or moves all of it
     savedMoveStackable = modules.game_interface.moveStackableItem
-    modules.game_interface.moveStackableItem = function(item, toPos)
-        openMove(item, toPos)
-    end
+    modules.game_interface.moveStackableItem = moveStack
 
     connect(Container, { onOpen = onOpen, onClose = onClose, onSizeChange = onChange,
         onAddItem = onChange, onRemoveItem = onChange, onUpdateItem = onUpdateItem })
