@@ -386,52 +386,51 @@ extern "C" {
 void BrowserWindow::handleMouseCallback(int eventType, const EmscriptenMouseEvent* mouseEvent) {
     // Every mouse event here is a real mouse, trackpad or pen: the mouse
     // events a browser makes up from a touch are dropped in shell.html, per
-    // event, so touch and mouse can take turns in one session (ot-client#143)
-    if (mouseEvent->screenX != 0 && mouseEvent->screenY != 0 && mouseEvent->clientX != 0 && mouseEvent->clientY != 0 && mouseEvent->targetX != 0 && mouseEvent->targetY != 0) {
-        int button = mouseEvent->button;
-        const Point pos(mouseEvent->clientX * m_pixelRatio / m_displayDensity, mouseEvent->clientY * m_pixelRatio / m_displayDensity);
-        g_dispatcher.addEvent([this, eventType, button, pos] {
-            // press where the mouse is, not where the last finger was
-            if (pos != m_inputEvent.mousePos)
-                sendMouseEvent(Fw::MouseMoveInputEvent, Fw::MouseNoButton, pos);
-            m_inputEvent.reset();
-            m_inputEvent.type = (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN) ? Fw::MousePressInputEvent : Fw::MouseReleaseInputEvent;
-            switch (button) {
-                case 0:
-                    m_inputEvent.mouseButton = Fw::MouseLeftButton;
-                    if (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN) { m_mouseButtonStates |= 1 << Fw::MouseLeftButton; } else { g_dispatcher.addEvent([this] { m_mouseButtonStates &= ~(1 << Fw::MouseLeftButton); }); }
-                    break;
-                case 2:
-                    m_inputEvent.mouseButton = Fw::MouseRightButton;
-                    if (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN) { m_mouseButtonStates |= 1 << Fw::MouseRightButton; } else { g_dispatcher.addEvent([this] { m_mouseButtonStates &= ~(1 << Fw::MouseRightButton); }); }
-                    break;
-                case 1:
-                    m_inputEvent.mouseButton = Fw::MouseMidButton;
-                    if (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN) { m_mouseButtonStates |= 1 << Fw::MouseMidButton; } else { g_dispatcher.addEvent([this] { m_mouseButtonStates &= ~(1 << Fw::MouseMidButton); }); }
-                    break;
-                default:
-                    m_inputEvent.type = Fw::NoInputEvent;
-                    break;
-            }
-            if (m_inputEvent.type != Fw::NoInputEvent && m_onInputEvent)
-                m_onInputEvent(m_inputEvent);
-        });
-    }
+    // event, so touch and mouse can take turns in one session (ot-client#143).
+    // 0 is a real coordinate: the left column and top row of the page, where
+    // a drag pushed against the screen edge is released (ot-client#147).
+    int button = mouseEvent->button;
+    const Point pos(mouseEvent->clientX * m_pixelRatio / m_displayDensity, mouseEvent->clientY * m_pixelRatio / m_displayDensity);
+    g_dispatcher.addEvent([this, eventType, button, pos] {
+        // press where the mouse is, not where the last finger was
+        if (pos != m_inputEvent.mousePos)
+            sendMouseEvent(Fw::MouseMoveInputEvent, Fw::MouseNoButton, pos);
+        m_inputEvent.reset();
+        m_inputEvent.type = (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN) ? Fw::MousePressInputEvent : Fw::MouseReleaseInputEvent;
+        switch (button) {
+            case 0:
+                m_inputEvent.mouseButton = Fw::MouseLeftButton;
+                if (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN) { m_mouseButtonStates |= 1 << Fw::MouseLeftButton; } else { g_dispatcher.addEvent([this] { m_mouseButtonStates &= ~(1 << Fw::MouseLeftButton); }); }
+                break;
+            case 2:
+                m_inputEvent.mouseButton = Fw::MouseRightButton;
+                if (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN) { m_mouseButtonStates |= 1 << Fw::MouseRightButton; } else { g_dispatcher.addEvent([this] { m_mouseButtonStates &= ~(1 << Fw::MouseRightButton); }); }
+                break;
+            case 1:
+                m_inputEvent.mouseButton = Fw::MouseMidButton;
+                if (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN) { m_mouseButtonStates |= 1 << Fw::MouseMidButton; } else { g_dispatcher.addEvent([this] { m_mouseButtonStates &= ~(1 << Fw::MouseMidButton); }); }
+                break;
+            default:
+                m_inputEvent.type = Fw::NoInputEvent;
+                break;
+        }
+        if (m_inputEvent.type != Fw::NoInputEvent && m_onInputEvent)
+            m_onInputEvent(m_inputEvent);
+    });
 }
 
 void BrowserWindow::handleMouseWheelCallback(const EmscriptenWheelEvent* event) {
-    if (event->mouse.screenX != 0 && event->mouse.screenY != 0 && event->mouse.clientX != 0 && event->mouse.clientY != 0 && event->mouse.targetX != 0 && event->mouse.targetY != 0) {
-        const bool down = event->deltaY > 0;
-        g_dispatcher.addEvent([this, down] {
-            m_inputEvent.reset();
-            m_inputEvent.type = Fw::MouseReleaseInputEvent;
-            m_inputEvent.wheelDirection = down ? Fw::MouseWheelDown : Fw::MouseWheelUp;
-            m_inputEvent.type = Fw::MouseWheelInputEvent;
-            m_inputEvent.mouseButton = Fw::MouseMidButton;
-            if (m_inputEvent.type != Fw::NoInputEvent && m_onInputEvent)
-                m_onInputEvent(m_inputEvent);
-        });
-    }
+    // (anywhere on the page, like the buttons: ot-client#147)
+    const bool down = event->deltaY > 0;
+    g_dispatcher.addEvent([this, down] {
+        m_inputEvent.reset();
+        m_inputEvent.type = Fw::MouseReleaseInputEvent;
+        m_inputEvent.wheelDirection = down ? Fw::MouseWheelDown : Fw::MouseWheelUp;
+        m_inputEvent.type = Fw::MouseWheelInputEvent;
+        m_inputEvent.mouseButton = Fw::MouseMidButton;
+        if (m_inputEvent.type != Fw::NoInputEvent && m_onInputEvent)
+            m_onInputEvent(m_inputEvent);
+    });
 }
 
 

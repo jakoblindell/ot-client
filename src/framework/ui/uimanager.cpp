@@ -412,7 +412,7 @@ void UIManager::updatePressedWidget(const UIWidgetPtr& newPressedWidget, const P
         oldPressedWidget->updateState(Fw::PressedState);
 }
 
-bool UIManager::updateDraggingWidget(const UIWidgetPtr& draggingWidget, const Point& clickedPos)
+bool UIManager::updateDraggingWidget(const UIWidgetPtr& draggingWidget, const std::optional<Point>& clickedPos)
 {
     bool accepted = false;
 
@@ -421,22 +421,23 @@ bool UIManager::updateDraggingWidget(const UIWidgetPtr& draggingWidget, const Po
 
     if (oldDraggingWidget) {
         UIWidgetPtr droppedWidget;
-        if (!clickedPos.isNull()) {
-            const auto clickedChildren = m_rootWidget->recursiveGetChildrenByPos(clickedPos);
+        // (0, 0) is a real position, the page's top left corner (ot-client#147)
+        if (clickedPos) {
+            const auto clickedChildren = m_rootWidget->recursiveGetChildrenByPos(*clickedPos);
             for (const auto& child : clickedChildren) {
-                if (child->onDrop(oldDraggingWidget, clickedPos)) {
+                if (child->onDrop(oldDraggingWidget, *clickedPos)) {
                     droppedWidget = child;
                     break;
                 }
             }
         }
 
-        accepted = oldDraggingWidget->onDragLeave(droppedWidget, clickedPos);
+        accepted = oldDraggingWidget->onDragLeave(droppedWidget, clickedPos.value_or(Point()));
         oldDraggingWidget->updateState(Fw::DraggingState);
     }
 
     if (draggingWidget) {
-        if (draggingWidget->onDragEnter(clickedPos)) {
+        if (draggingWidget->onDragEnter(clickedPos.value_or(Point()))) {
             m_draggingWidget = draggingWidget;
             draggingWidget->updateState(Fw::DraggingState);
             accepted = true;
