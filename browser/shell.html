@@ -286,6 +286,94 @@
         if (document.body) document.body.appendChild(input);
       })();
 
+      // Copy and paste through the browser's clipboard (ot-client#146).
+      //
+      // Apple keyboards (Mac, iPad) use Cmd for the shortcuts other systems
+      // use Ctrl for. There the engine takes Cmd as its Ctrl
+      // (BrowserWindow reads window.otAppleKeyboard), and Cmd+letter types
+      // nothing.
+      window.otAppleKeyboard = /Mac|iPhone|iPad|iPod/.test(navigator.platform || "");
+      (function () {
+        function shortcut(ev, letter) {
+          var primary = window.otAppleKeyboard ? ev.metaKey : ev.ctrlKey;
+          return primary && !ev.altKey && (ev.key || "").toLowerCase() === letter;
+        }
+
+        // Paste: the browser pastes, and its paste event carries the text
+        // (window.otPaste, set by BrowserWindow). The engine gets its Ctrl+V
+        // with that text, not before (it runs on another thread). The key
+        // itself stops here, so the browser still pastes. A browser that
+        // does not paste (nothing editable has the focus: Safari on iPad
+        // with a pointer) leaves the engine to paste its own clipboard.
+        var pasteFallback = null;
+        function pasteSoon() {
+          clearTimeout(pasteFallback);
+          pasteFallback = setTimeout(function () {
+            pasteFallback = null;
+            if (window.otPaste) window.otPaste(null);
+          }, 500);
+        }
+        // (WebKit pastes outside a text field only when this is cancelled)
+        document.addEventListener("beforepaste", function (ev) {
+          ev.preventDefault();
+        });
+        document.addEventListener("paste", function (ev) {
+          ev.preventDefault();
+          clearTimeout(pasteFallback);
+          pasteFallback = null;
+          var text = ev.clipboardData ? ev.clipboardData.getData("text/plain") : "";
+          if (text && window.otPaste) window.otPaste(text);
+        });
+
+        // Copy and cut: the engine copies on its own thread, after the key
+        // event is over, and Safari lets a page write to the clipboard only
+        // inside the key event. So the page starts the write at the key,
+        // with the text still to come (a ClipboardItem holding a promise),
+        // and the engine's copy completes it (window.otCopy). A copy that
+        // comes without such a key (a menu's "Copy" item) is written
+        // directly; a browser that refuses it leaves the clipboard as it was.
+        var pendingCopy = null;
+        function startCopy() {
+          if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) return;
+          if (pendingCopy) pendingCopy.reject(new Error("copy replaced"));
+          var copy = {};
+          var blob = new Promise(function (resolve, reject) {
+            copy.resolve = resolve;
+            copy.reject = reject;
+          });
+          // the engine copied nothing (no selection): the write fails, and
+          // the clipboard keeps what it had
+          copy.timer = setTimeout(function () {
+            if (pendingCopy === copy) pendingCopy = null;
+            copy.reject(new Error("nothing copied"));
+          }, 2000);
+          pendingCopy = copy;
+          navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]).catch(function () {});
+        }
+        window.otCopy = function (text) {
+          var copy = pendingCopy;
+          if (copy) {
+            pendingCopy = null;
+            clearTimeout(copy.timer);
+            copy.resolve(new Blob([text], { type: "text/plain" }));
+          } else if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).catch(function (e) {
+              console.warn("Copying to the clipboard failed: " + e);
+            });
+          }
+        };
+
+        // (before the engine's own key listeners, which come later)
+        window.addEventListener("keydown", function (ev) {
+          if (shortcut(ev, "v")) {
+            ev.stopImmediatePropagation();
+            pasteSoon();
+          } else if (shortcut(ev, "c") || shortcut(ev, "x")) {
+            startCopy();
+          }
+        }, true);
+      })();
+
       var canvas = document.getElementById("canvas");
       function reportRuntimeError(prefix, error) {
         const payload = [prefix, error]
@@ -345,8 +433,10 @@
           ev.stopPropagation();
         });
         document.addEventListener("keydown", function (ev) {
+          // (Ctrl and Cmd make shortcuts, not text)
           if (
             !ev.ctrlKey &&
+            !ev.metaKey &&
             ev.key !== "Enter" &&
             ev.key !== "Escape" &&
             ev.key !== "Backspace" &&
@@ -356,8 +446,6 @@
             ev.key !== "ArrowDown"
           ) {
             canvas.dispatchEvent(new KeyboardEvent("keypress", ev));
-          } else if (ev.ctrlKey && ev.key === "v") {
-            return true;
           }
           ev.preventDefault();
           ev.stopPropagation();
