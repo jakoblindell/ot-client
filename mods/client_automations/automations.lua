@@ -247,12 +247,17 @@ end
 -- Bags inside a full loot bag already opened for it ("container id:slot")
 local openedBags = {}
 
--- Where to move an item: onto a stack of the same kind (coins on coins),
--- else a free slot, in the first bag of the chain with room (planned:
--- container id -> items already on their way there). (A move to a
--- container's slot 0 could land inside a bag kept there.)
--- Returns position, count; or nil, a bag to open first, its name; or nil
-local function lootTarget(item, planned)
+-- Where to move an item, as a list of moves ({ to = position, count = n }):
+-- first onto stacks of the same kind with room (coins on coins), then what
+-- is left to a free slot, in the bags of the chain in order. planned: what
+-- the moves already sent in this round do to each container (container id
+-- -> { adds = items added, filled = { slot -> count added } }): an added
+-- item goes to the front and moves the others one slot down. (A move to a
+-- container's slot 0 could land inside a bag kept there: free slots are
+-- taken at the end.)
+-- Returns moves, and when the bags are full before all of it fits: a bag to
+-- open first and its name
+local function lootTarget(item, count, planned)
     local name = targetName(item)
     local chain = namedChain(name)
     if #chain == 0 then
@@ -264,24 +269,36 @@ local function lootTarget(item, planned)
             local player = g_game.getLocalPlayer()
             local slot = player and player:getInventoryItem(InventorySlotBack)
             if slot and slot:isContainer() then
-                return { x = 65535, y = InventorySlotBack, z = 0 }, item:getCount()
+                return { { to = { x = 65535, y = InventorySlotBack, z = 0 }, count = count } }
             end
-            return nil
+            return {}
         end
     end
+    local moves = {}
+    local left = count
     for _, container in ipairs(chain) do
+        local id = container:getId()
+        local plan = planned[id] or { adds = 0, filled = {} }
+        planned[id] = plan
         if item:isStackable() then
             for slot, carried in ipairs(container:getItems()) do
-                if carried:getId() == item:getId() and carried:getCount() < 100 then
-                    return { x = 65535, y = 64 + container:getId(), z = slot - 1 },
-                        math.min(item:getCount(), 100 - carried:getCount())
+                local room = 100 - carried:getCount() - (plan.filled[slot] or 0)
+                if left > 0 and carried:getId() == item:getId() and room > 0 then
+                    local n = math.min(left, room)
+                    plan.filled[slot] = (plan.filled[slot] or 0) + n
+                    table.insert(moves, { to = { x = 65535, y = 64 + id, z = slot - 1 + plan.adds }, count = n })
+                    left = left - n
                 end
             end
         end
-        local id = container:getId()
-        if container:getItemsCount() + (planned[id] or 0) < container:getCapacity() then
-            planned[id] = (planned[id] or 0) + 1
-            return { x = 65535, y = 64 + id, z = container:getItemsCount() }, item:getCount()
+        local used = container:getItemsCount() + plan.adds
+        if left > 0 and used < container:getCapacity() then
+            plan.adds = plan.adds + 1
+            table.insert(moves, { to = { x = 65535, y = 64 + id, z = used }, count = left })
+            left = 0
+        end
+        if left == 0 then
+            return moves
         end
     end
     -- all full: a bag inside one of them takes the name (the innermost first)
@@ -292,12 +309,30 @@ local function lootTarget(item, planned)
                 local key = container:getId() .. ':' .. (slot - 1)
                 if carried:isContainer() and not openedBags[key] then
                     openedBags[key] = true
-                    return nil, carried, name
+                    return moves, carried, name
                 end
             end
         end
     end
-    return nil
+    return moves
+end
+
+-- How many of an item your free capacity takes, as the game counts it (an
+-- item's weight times its count, up to the free capacity); weight: oz
+-- already on their way in this round. nil: no limit known (the item data
+-- is not loaded, or a container, whose weight depends on what is in it)
+local function capacityFor(item, weight)
+    local itemdata = modules.client_itemdata
+    local entry = not item:isContainer() and itemdata and itemdata.getItem and itemdata.getItem(item:getId())
+    local each = entry and tonumber(entry.w)
+    local player = g_game.getLocalPlayer()
+    if not each or each <= 0 or not player then
+        return nil
+    end
+    -- (in hundredths of an oz, as the server counts: the client gets the
+    -- free capacity in whole oz, rounded down, so this never asks for more)
+    local free = player:getFreeCapacity() * 100 - math.floor(weight * 100 + 0.5)
+    return math.max(0, math.floor(free / math.floor(each * 100 + 0.5))), each
 end
 
 -- The first item in your own open bags (not corpses) that matches
@@ -379,7 +414,7 @@ end
 -- the others keep their places. When the loot bags are full, a bag inside
 -- them is opened (without a tab) and the looting goes on once it is open.
 local waitingCorpse
-local fullWarnedAt = 0
+local fullWarnedAt, heavyWarnedAt = 0, 0
 
 local function lootAll(container)
     if container:isClosed() then
@@ -387,26 +422,49 @@ local function lootAll(container)
     end
     local items = container:getItems()
     local planned = {}
+    local weight = 0 -- oz on their way
+    local tooHeavy = false
     for i = #items, 1, -1 do
         local item = items[i]
         if wanted(item) then
-            local target, count, name = lootTarget(item, planned)
-            if not target then
-                if count then
-                    -- count: the bag to open
-                    waitingCorpse = container
-                    modules.client_containers.openQuietly(count, name)
-                elseif g_clock.millis() - fullWarnedAt > 10000 then
-                    fullWarnedAt = g_clock.millis()
-                    modules.game_textmessage.displayFailureMessage(tr('Your loot bags are full.'))
-                end
-                return
+            local count = item:getCount()
+            local fits, each = capacityFor(item, weight)
+            if fits and fits < count then
+                tooHeavy = true
+                count = item:isStackable() and fits or 0
             end
-            g_game.move(item, target, count)
-            if COINS[item:getId()] and target.y >= 64 then
-                lootedCoins = { container = target.y - 64, coin = item:getId(), untilAt = g_clock.millis() + 3000 }
+            if count > 0 then
+                local moves, bag, name = lootTarget(item, count, planned)
+                for _, move in ipairs(moves) do
+                    g_game.move(item, move.to, move.count)
+                    weight = weight + (each or 0) * move.count
+                end
+                -- (Change gold: the stack the coins went to first, the one filled up)
+                local first = moves[1]
+                if first and COINS[item:getId()] and first.to.y >= 64 then
+                    lootedCoins = { container = first.to.y - 64, coin = item:getId(), untilAt = g_clock.millis() + 3000 }
+                end
+                local placed = 0
+                for _, move in ipairs(moves) do
+                    placed = placed + move.count
+                end
+                if placed < count then
+                    if bag then
+                        -- the rest after the bag is open
+                        waitingCorpse = container
+                        modules.client_containers.openQuietly(bag, name)
+                    elseif g_clock.millis() - fullWarnedAt > 10000 then
+                        fullWarnedAt = g_clock.millis()
+                        modules.game_textmessage.displayFailureMessage(tr('Your loot bags are full.'))
+                    end
+                    return
+                end
             end
         end
+    end
+    if tooHeavy and g_clock.millis() - heavyWarnedAt > 10000 then
+        heavyWarnedAt = g_clock.millis()
+        modules.game_textmessage.displayFailureMessage(tr('You cannot carry all of the loot.'))
     end
 end
 
