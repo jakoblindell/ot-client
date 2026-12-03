@@ -8,6 +8,32 @@ HTTP = {
   enableTimeOut = false, -- only work in read/write
 }
 
+-- JSON for websites. JSON is UTF-8; the client's text is Latin-1, like the
+-- 7.x protocol and its fonts (ot-client#149). HTTP.encodeJSON gives UTF-8
+-- JSON text; HTTP.decodeJSON reads UTF-8 JSON text into Latin-1 strings
+-- (keys and values).
+local function toLatin1(value)
+  if type(value) == "string" then
+    return utf8ToLatin1(value)
+  elseif type(value) ~= "table" then
+    return value
+  end
+  local result = {}
+  for k, v in pairs(value) do
+    result[toLatin1(k)] = toLatin1(v)
+  end
+  return result
+end
+
+function HTTP.encodeJSON(value)
+  -- (the JSON text is ASCII apart from the bytes of its strings)
+  return latin1ToUtf8(json.encode(value))
+end
+
+function HTTP.decodeJSON(text)
+  return toLatin1(json.decode(text))
+end
+
 -- timeout (seconds) is optional on each request; HTTP.timeout otherwise
 function HTTP.get(url, callback, timeout)
   if not g_http or not g_http.get then
@@ -33,7 +59,7 @@ function HTTP.post(url, data, callback, checkContentLength, timeout)
   end
   local is_json = false
   if type(data) == "table" then
-    data = json.encode(data)
+    data = HTTP.encodeJSON(data)
     is_json = true
   end
 
@@ -51,7 +77,7 @@ function HTTP.postJSON(url, data, callback, timeout)
     return error("HTTP.postJSON is not supported")
   end
   if type(data) == "table" then
-    data = json.encode(data)
+    data = HTTP.encodeJSON(data)
   end
   local operation = g_http.post(url, data, timeout or HTTP.timeout, true)
   HTTP.operations[operation] = { type = "post", json = true, url = url, callback = callback }
@@ -107,7 +133,7 @@ function HTTP.webSocket(url, callbacks, timeout, jsonWebsocket)
     end,
     send = function(message)
       if type(message) == "table" then
-        message = json.encode(message)
+        message = HTTP.encodeJSON(message)
       end
       g_http.wsSend(operation, message)
     end
@@ -142,7 +168,7 @@ function HTTP.onGet(operationId, url, err, data)
     if data:len() == 0 then
       data = "null"
     end
-    local status, result = pcall(function() return json.decode(data) end)
+    local status, result = pcall(HTTP.decodeJSON, data)
     if not status then
       err = "JSON ERROR: " .. result
       if data and data:len() > 0 then
@@ -175,7 +201,7 @@ function HTTP.onPost(operationId, url, err, data)
     if data:len() == 0 then
       data = "null"
     end
-    local status, result = pcall(json.decode, data)
+    local status, result = pcall(HTTP.decodeJSON, data)
     if not status then
       err = "JSON ERROR: " .. result
       if data and data:len() > 0 then
@@ -246,7 +272,7 @@ function HTTP.onWsMessage(operationId, message)
       if message:len() == 0 then
         message = "null"
       end
-      local status, result = pcall(function() return json.decode(message) end)
+      local status, result = pcall(HTTP.decodeJSON, message)
       local err = nil
       if not status then
         err = "JSON ERROR: " .. result

@@ -33,6 +33,7 @@
 #include <framework/core/asyncdispatcher.h>
 #include <framework/core/eventdispatcher.h>
 #include <framework/core/logger.h>
+#include <framework/stdext/string.h>
 #include <nlohmann/json.hpp>
 #include <cctype>
 #include <spdlog/spdlog.h>
@@ -45,6 +46,14 @@ using json = nlohmann::json;
 
 namespace {
     constexpr std::string_view s_redacted = "***";
+
+    // JSON is UTF-8; the client's text is Latin-1, like the 7.x protocol and
+    // its fonts (ot-client#149)
+    std::string toUtf8(const std::string_view text) { return stdext::latin1_to_utf8(text); }
+    std::string fromUtf8(const std::string& text)
+    {
+        return stdext::is_valid_utf8(text) ? stdext::utf8_to_latin1(text) : text;
+    }
     constexpr std::size_t s_maxSanitizedBodySize = 2048;
 
     std::string toLowerCopy(const std::string_view value)
@@ -198,7 +207,7 @@ void LoginHttp::startHttpLogin(const std::string& host, const std::string& path,
     cli.set_logger(
         [this](const auto& req, const auto& res) { LoginHttp::Logger(req, res); });
 
-    const auto body = json{ {"email", email}, {"password", password}, {"stayloggedin", true}, {"type", "login"} };
+    const auto body = json{ {"email", toUtf8(email)}, {"password", toUtf8(password)}, {"stayloggedin", true}, {"type", "login"} };
     const httplib::Headers headers = { {"User-Agent", "Mozilla/5.0"} };
 
     if (auto res = cli.Post(path, headers, body.dump(1), "application/json")) {
@@ -251,7 +260,7 @@ void LoginHttp::httpLogin(const std::string& host, const std::string& path,
                 try {
                     const auto body = json::parse(result.body);
                     if (msg.empty()) {
-                        msg = body.value("errorMessage", "");
+                        msg = fromUtf8(body.value("errorMessage", ""));
                     }
                     status = body.value("errorCode", status);
                 } catch (...) {
@@ -303,15 +312,15 @@ void LoginHttp::httpLogin(const std::string& host, const std::string& path,
             attr.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY | EMSCRIPTEN_FETCH_SYNCHRONOUS;
 
             json body = {
-                {"email", email},
-                {"password", password},
+                {"email", toUtf8(email)},
+                {"password", toUtf8(password)},
                 {"stayloggedin", true},
                 {"type", "login"}
             };
 
             if (!token.empty()) {
-                body["token"] = token;
-                body["authenticatorToken"] = token;
+                body["token"] = toUtf8(token);
+                body["authenticatorToken"] = toUtf8(token);
             }
 
             std::string bodyStr = body.dump(1);
@@ -385,15 +394,15 @@ LoginHttp::HttpResponse LoginHttp::loginHttpsJson(const std::string& host,
     client.enable_server_hostname_verification(false);
 
     json body = {
-        {"email", email},
-        {"password", password},
+        {"email", toUtf8(email)},
+        {"password", toUtf8(password)},
         {"stayloggedin", true},
         {"type", "login"}
     };
 
     if (!token.empty()) {
-        body["token"] = token;
-        body["authenticatorToken"] = token;
+        body["token"] = toUtf8(token);
+        body["authenticatorToken"] = toUtf8(token);
     }
 
     const httplib::Headers headers = { {"User-Agent", "Mozilla/5.0"} };
@@ -431,14 +440,14 @@ LoginHttp::HttpResponse LoginHttp::loginHttpJson(const std::string& host,
 
     const httplib::Headers headers = { {"User-Agent", "Mozilla/5.0"} };
     json body = {
-        {"email", email},
-        {"password", password},
+        {"email", toUtf8(email)},
+        {"password", toUtf8(password)},
         {"stayloggedin", true},
         {"type", "login"}
     };
 
     if (!token.empty()) {
-        body["token"] = token;
+        body["token"] = toUtf8(token);
     }
 
     httplib::Result response =
@@ -474,7 +483,7 @@ bool LoginHttp::parseJsonResponse(const std::string& body) {
     }
 
     if (responseJson.contains("errorCode") && responseJson["errorCode"].get<int>() != 0) {
-        this->errorMessage = responseJson.value("errorMessage", "Authenticator token required.");
+        this->errorMessage = fromUtf8(responseJson.value("errorMessage", "Authenticator token required."));
         g_logger.debug("Error code: {}, message: {}", responseJson["errorCode"].get<int>(), this->errorMessage);
         return false;
     }

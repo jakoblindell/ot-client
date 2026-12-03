@@ -91,6 +91,14 @@ void Application::registerLuaFunctions()
     g_lua.bindGlobalFunction("stringtoip", [](const std::string_view v) { return stdext::string_to_ip(v); });
     g_lua.bindGlobalFunction("listSubnetAddresses", [](const uint32_t a, const uint8_t b) { return stdext::listSubnetAddresses(a, b); });
     g_lua.bindGlobalFunction("ucwords", [](std::string s) { return stdext::ucwords(s); });
+    // The client's text is Latin-1 (like the 7.x protocol and its fonts);
+    // websites and JSON use UTF-8 (ot-client#149). Text that is not UTF-8
+    // is taken to be Latin-1 already and comes back as it is; characters
+    // Latin-1 has no room for are left out.
+    g_lua.bindGlobalFunction("latin1ToUtf8", [](const std::string_view v) { return stdext::latin1_to_utf8(v); });
+    g_lua.bindGlobalFunction("utf8ToLatin1", [](const std::string_view v) {
+        return stdext::is_valid_utf8(v) ? stdext::utf8_to_latin1(v) : std::string(v);
+    });
     g_lua.bindGlobalFunction("regexMatch", [](std::string s, const std::string& exp) {
         int limit = 10000;
         std::vector<std::vector<std::string>> ret;

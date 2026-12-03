@@ -83,7 +83,7 @@ local function handleHttpResponse(requestType, callback)
             reportRequestWarning(requestType, "ERROR: JSON not found in the response", "fx handleHttpResponse")
             return
         end
-        local status, response = pcall(json.decode, json_part)
+        local status, response = pcall(HTTP.decodeJSON, json_part)
         if not status then
             if requestType == "getaccountcreationstatus" then
                 ensableBtnCreateNewAccount()
@@ -121,7 +121,7 @@ local function getAccountCreationStatus(callback)
         ["CF-RAY"] = "91206759bef5b440-SCL",
         ["alt-svc"] = 'h3=":443"; ma=86400'
     }) ]]
-    HTTP.post(Services.createAccount, json.encode({
+    HTTP.post(Services.createAccount, HTTP.encodeJSON({
         type = "getaccountcreationstatus"
     }), handleHttpResponse("getaccountcreationstatus", callback), false)
     --[[
@@ -169,13 +169,13 @@ local function getAccountCreationStatus(callback)
 end
 
 local function generateCharacterName(callback)
-    HTTP.post(Services.createAccount, json.encode({
+    HTTP.post(Services.createAccount, HTTP.encodeJSON({
         type = "generatecharactername"
     }), handleHttpResponse("generatecharactername", callback), false)
 end
 
 local function checkCharacterName(name, callback)
-    HTTP.post(Services.createAccount, json.encode({
+    HTTP.post(Services.createAccount, HTTP.encodeJSON({
         type = "checkcharactername",
         CharacterName = name
     }), handleHttpResponse("checkcharactername", callback), false)
@@ -189,7 +189,7 @@ local function checkCharacterName(name, callback)
 end
 
 local function checkEmail(email, callback)
-    HTTP.post(Services.createAccount, json.encode({
+    HTTP.post(Services.createAccount, HTTP.encodeJSON({
         type = "checkemail",
         Email = email
     }), handleHttpResponse("checkemail", callback), false)
@@ -203,7 +203,7 @@ local function checkEmail(email, callback)
 end
 
 local function checkPassword(password, callback)
-    HTTP.post(Services.createAccount, json.encode({
+    HTTP.post(Services.createAccount, HTTP.encodeJSON({
         type = "checkpassword",
         Password1 = password
     }), handleHttpResponse("checkpassword", callback), false)
@@ -223,7 +223,7 @@ local function checkPassword(password, callback)
 end
 
 local function createAccountAndCharacter(array, callback)
-    HTTP.post(Services.createAccount, json.encode({
+    HTTP.post(Services.createAccount, HTTP.encodeJSON({
         type = "createaccountandcharacter",
         EMail = array.email,
         Password = array.password,

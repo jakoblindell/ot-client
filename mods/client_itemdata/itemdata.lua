@@ -54,7 +54,7 @@ local function loadSaved()
         return
     end
     local ok, decoded = pcall(function()
-        return json.decode(g_resources.readFileContents(FILE))
+        return HTTP.decodeJSON(g_resources.readFileContents(FILE))
     end)
     if ok and type(decoded) == 'table' and decoded.items then
         use(decoded)
@@ -82,7 +82,8 @@ function check()
             if err2 or not body then
                 return
             end
-            local ok, decoded = pcall(json.decode, body)
+            -- (the website's UTF-8 as the client's Latin-1: ot-client#149)
+            local ok, decoded = pcall(HTTP.decodeJSON, body)
             if not ok or type(decoded) ~= 'table' or not decoded.items then
                 return
             end

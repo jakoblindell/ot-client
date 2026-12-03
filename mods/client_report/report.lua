@@ -70,7 +70,7 @@ end
 
 local function details()
     local browser = {}
-    pcall(function() browser = json.decode(g_platform.getBrowserInfo()) end)
+    pcall(function() browser = HTTP.decodeJSON(g_platform.getBrowserInfo()) end)
     local build = {}
     pcall(function() build = json.decode(g_resources.readFileContents('/build.json')) end)
     local ratio = g_window.getPixelRatio and g_window.getPixelRatio() or 1
@@ -129,7 +129,8 @@ local function post(url, payload)
     if url == nil or url == '' then
         url = '/api/client-report'
     end
-    local operation = g_http.post(url, json.encode(payload), POST_TIMEOUT, true)
+    -- (UTF-8, as JSON is; the client's text is Latin-1: ot-client#149)
+    local operation = g_http.post(url, HTTP.encodeJSON(payload), POST_TIMEOUT, true)
     if not operation or operation < 0 then
         failed(tr('The report could not be sent.'))
         return
