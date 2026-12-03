@@ -61,6 +61,8 @@ public:
     void setVerticalSync(bool enable) override;
     void setIcon(const std::string& iconFile) override;
     void setClipboardText(const std::string_view text) override;
+    // the browser pasted (no text: it did not paste)
+    void paste(const std::optional<std::string>& text);
     void setRunning(bool running) { m_running = running; }
 
     void handleResizeCallback(const EmscriptenUiEvent* event);
@@ -114,7 +116,11 @@ private:
     // The finger that acts as the mouse (fingers on touch controls do not)
     int64_t m_mouseTouchId = -1;
     std::vector<std::pair<char const*, Fw::Key>> web_keymap;
+    // (set and read on several threads)
+    std::mutex m_clipboardMutex;
     std::string m_clipboardText;
+    // Cmd is the shortcut key, as Ctrl is elsewhere (Mac, iPad)
+    bool m_appleKeyboard = false;
     std::vector<std::string> m_cursors;
 };
 
