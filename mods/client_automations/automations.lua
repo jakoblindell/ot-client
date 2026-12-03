@@ -625,8 +625,8 @@ function close()
     end
 end
 
-local HELP = 'Open corpse: a corpse of a monster you killed opens when you stand next to it.\n' ..
-    'Stake/skin: with an obsidian knife or blessed stake in your bags, a minotaur, lizard, dragon, behemoth, bone beast, vampire or demon corpse of yours is skinned or staked when you stand next to it.\n' ..
+local HELP = 'Open corpse: a corpse of a monster you or your party killed opens when you stand next to it.\n' ..
+    'Stake/skin: with an obsidian knife or blessed stake in your bags, a minotaur, lizard, dragon, behemoth, bone beast, vampire or demon corpse of a kill by you or your party is skinned or staked when you stand next to it.\n' ..
     'Auto-turn: a strike, wave or beam (hotbar or typed) first turns you to your target.\n' ..
     'Mana sound: a chime when your mana is full.\n' ..
     'Loot gold / food: coins or food from a corpse you open go to your loot container, onto a stack of the same kind when there is one.\n' ..

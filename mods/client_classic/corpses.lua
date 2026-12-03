@@ -1,7 +1,8 @@
--- Unopened corpses shine for the player who may loot them. The server says
--- which corpses are the player's (extended opcode 101):
---   new x y z itemId [stackpos]      a corpse of yours was dropped
---   opened x y z [itemId [stackpos]] you opened a container on the map
+-- Unopened corpses shine for the players who may loot them: the killer and
+-- their party. The server says which corpses are the player's (extended
+-- opcode 101):
+--   new x y z itemId [stackpos]      a corpse of yours (or your party's) was dropped
+--   opened x y z [itemId [stackpos]] you (or a party member) opened it
 -- (older servers leave out the stack position, or both fields).
 --
 -- Several corpses can lie on one tile, and someone else's protected corpse
@@ -178,36 +179,58 @@ local function onNew(pos, itemId, stackpos)
     table.insert(mark.corpses, { id = itemId, item = item, stackpos = item and item:getStackPos() })
 end
 
+-- "opened" comes to the killer and every party member when any of them
+-- opens the corpse, and again each time someone opens it: it clears the mark
+-- of that very corpse only
 local function onOpened(pos, itemId, stackpos)
     local mark = marks[key(pos)]
     if not mark then
         return
     end
     local tile = g_map.getTile(pos)
-    local opened = tile and containerAt(tile, stackpos, itemId)
-    if not opened and lastTry and lastTry.key == key(pos) and g_clock.millis() - lastTry.at < REFUSAL_WINDOW then
-        opened = lastTry.item
-    end
     local index
-    for i, corpse in ipairs(mark.corpses) do
-        if opened and corpse.item == opened then
-            index = i
-            break
+    if stackpos then
+        if tile then
+            local opened = containerAt(tile, stackpos, itemId)
+            if opened then
+                -- (a mark whose corpse decayed finds it again first)
+                resolve(mark, tile)
+                for i, corpse in ipairs(mark.corpses) do
+                    if corpse.item == opened then
+                        index = i
+                        break
+                    end
+                end
+            end
+        else
+            -- opened by a party member out of our view
+            for i, corpse in ipairs(mark.corpses) do
+                if corpse.id == itemId then
+                    index = i
+                    break
+                end
+            end
         end
-    end
-    if not index then
-        -- not the item of one of the marks: if one of them lost its item
-        -- (a decayed corpse, a tile seen again), that one was opened; an
-        -- older server does not say which, so then the first one
+    else
+        -- an older server does not say which: the one we just tried, else
+        -- one that lost its item (a decayed corpse, a tile seen again),
+        -- else the first
+        local opened = lastTry and lastTry.key == key(pos) and g_clock.millis() - lastTry.at < REFUSAL_WINDOW and lastTry.item
         for i, corpse in ipairs(mark.corpses) do
-            if not corpse.item or (tile and not contains(corpsesOn(tile), corpse.item)) then
+            if opened and corpse.item == opened then
                 index = i
                 break
             end
         end
-        if not index and not stackpos then
-            index = 1
+        if not index then
+            for i, corpse in ipairs(mark.corpses) do
+                if not corpse.item or (tile and not contains(corpsesOn(tile), corpse.item)) then
+                    index = i
+                    break
+                end
+            end
         end
+        index = index or 1
     end
     if index then
         table.remove(mark.corpses, index)
