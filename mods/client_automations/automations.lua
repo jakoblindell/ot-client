@@ -447,7 +447,9 @@ end
 -- Open corpse: one of your corpses next to you (never walks to it)
 local CORPSE_EVERY = 500
 local corpseEvent
-local triedAt = {} -- "x,y,z" -> millis of the last try
+-- corpse mark (client_classic) -> millis of the last try; a corpse the
+-- server refuses is someone else's, and the mark moves to another one
+local triedAt = setmetatable({}, { __mode = 'k' })
 
 local skinned = {} -- "x,y,z" -> true once the knife or stake was used
 
@@ -469,7 +471,7 @@ local function openCorpseStep()
     end
     local classic = modules.client_classic
     local player = g_game.getLocalPlayer()
-    if not (classic and classic.getMyCorpses and player) then
+    if not (classic and classic.getMyCorpses and classic.openMyCorpse and player) then
         return
     end
     local here = player:getPosition()
@@ -491,9 +493,9 @@ local function openCorpseStep()
                 end
             end
         end
-        if near and isOn('openCorpse') and now - (triedAt[key] or 0) > 3000 then
-            triedAt[key] = now
-            g_game.open(corpse.item)
+        if near and isOn('openCorpse') and now - (triedAt[corpse.mark] or 0) > 3000 then
+            triedAt[corpse.mark] = now
+            classic.openMyCorpse(corpse)
             return
         end
     end
@@ -1147,7 +1149,7 @@ local function onGameStart()
     if corpseEvent then
         removeEvent(corpseEvent)
     end
-    triedAt = {}
+    triedAt = setmetatable({}, { __mode = 'k' })
     skinned = {}
     corpseEvent = cycleEvent(openCorpseStep, CORPSE_EVERY)
     scheduleEvent(eat, 5000)
