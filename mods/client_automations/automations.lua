@@ -450,8 +450,12 @@ local corpseEvent
 -- corpse mark (client_classic) -> millis of the last try; a corpse the
 -- server refuses is someone else's, and the mark moves to another one
 local triedAt = setmetatable({}, { __mode = 'k' })
-
-local skinned = {} -- "x,y,z" -> true once the knife or stake was used
+-- the same for the knife or stake: using it changes the corpse into one it
+-- no longer works on, so it is tried again only while the corpse is still
+-- unchanged (the answer did not come); a refusal ("You may skin it in N
+-- seconds.") leaves the corpse out until the protection ends
+local skinTriedAt = setmetatable({}, { __mode = 'k' })
+local SKIN_RETRY = 3000
 
 -- A tool in a hand, the ammo slot or your open bags
 local function findTool(id)
@@ -471,29 +475,32 @@ local function openCorpseStep()
     end
     local classic = modules.client_classic
     local player = g_game.getLocalPlayer()
-    if not (classic and classic.getMyCorpses and classic.openMyCorpse and player) then
+    if not (classic and classic.getMyCorpses and classic.openMyCorpse and classic.useOnMyCorpse and player) then
         return
     end
     local here = player:getPosition()
     local now = g_clock.millis()
     for _, corpse in ipairs(classic.getMyCorpses()) do
         local pos = corpse.pos
-        local key = pos.x .. ',' .. pos.y .. ',' .. pos.z
         local near = pos.z == here.z and math.abs(pos.x - here.x) <= 1 and math.abs(pos.y - here.y) <= 1
-        if near and isOn('stakeSkin') and not skinned[key] then
-            -- first the knife or stake (it changes the corpse), then open
+        -- first the knife or stake (it changes the corpse), then open: not
+        -- while the knife's answer is on its way (the corpse is about to
+        -- become another item)
+        local skinning = false
+        if near and isOn('stakeSkin') then
             for tool, corpses in pairs(SKINNING) do
-                if corpses[corpse.item:getId()] then
-                    local carried = findTool(tool)
-                    if carried then
-                        skinned[key] = true
-                        g_game.useWith(carried, corpse.item)
+                local carried = corpses[corpse.item:getId()] and findTool(tool)
+                if carried then
+                    if now - (skinTriedAt[corpse.mark] or 0) > SKIN_RETRY then
+                        skinTriedAt[corpse.mark] = now
+                        classic.useOnMyCorpse(carried, corpse)
                         return
                     end
+                    skinning = true
                 end
             end
         end
-        if near and isOn('openCorpse') and now - (triedAt[corpse.mark] or 0) > 3000 then
+        if near and not skinning and isOn('openCorpse') and now - (triedAt[corpse.mark] or 0) > 3000 then
             triedAt[corpse.mark] = now
             classic.openMyCorpse(corpse)
             return
@@ -1150,7 +1157,7 @@ local function onGameStart()
         removeEvent(corpseEvent)
     end
     triedAt = setmetatable({}, { __mode = 'k' })
-    skinned = {}
+    skinTriedAt = setmetatable({}, { __mode = 'k' })
     corpseEvent = cycleEvent(openCorpseStep, CORPSE_EVERY)
     scheduleEvent(eat, 5000)
 end

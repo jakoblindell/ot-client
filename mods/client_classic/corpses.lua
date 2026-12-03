@@ -12,6 +12,11 @@
 -- or the tile comes back into view; the mark then takes another container
 -- on the tile that no other mark has, skipping the ones the server refused
 -- ("You are not the owner."). The shine is put back twice a second.
+--
+-- A refusal that says when the protection ends ("You may skin it in N
+-- seconds.", for the knife or stake) of the very item the server named in
+-- "new" is still yours or your party's kill (you left the party since): the
+-- mark keeps it, rests until then, and it is tried once more.
 
 local CORPSE_OPCODE = 101
 local SHINE_COLOR = '#ffe8a0'
@@ -19,12 +24,16 @@ local SCAN_INTERVAL = 500
 -- a mark whose tile is out of view is dropped after this long (corpses are
 -- gone by then)
 local MARK_LIFETIME = 30 * 60 * 1000
--- a refusal belongs to the last open tried this recently
+-- a refusal belongs to the last open (or knife, stake) tried this recently
 local REFUSAL_WINDOW = 2000
 local NOT_OWNER = '^You are not the owner%.'
+-- "You are not the owner. You may skin it in 8 seconds."
+local PROTECTION_LEFT = 'in (%d+) seconds?%.$'
 
--- "x,y,z" -> { pos = Position, corpses = { { id = n, item = Item|nil } },
---              refused = { Item }, at = millis }
+-- "x,y,z" -> { pos = Position, refused = { Item }, at = millis,
+--              corpses = { { id = n, item = Item|nil, stackpos = n,
+--                            exact = the item the server named in "new",
+--                            restUntil = millis, rested = bool } } }
 local marks = {}
 local shining = {} -- items currently highlighted
 local lastTry -- { key = "x,y,z", item = Item, at = millis }
@@ -85,6 +94,7 @@ local function resolve(mark, tile)
     for _, corpse in ipairs(mark.corpses) do
         if corpse.item and not contains(onTile, corpse.item) then
             corpse.item = nil
+            corpse.exact = false
         end
         if corpse.item then
             corpse.stackpos = corpse.item:getStackPos()
@@ -162,6 +172,8 @@ local function onNew(pos, itemId, stackpos)
     marks[id] = mark
     local tile = g_map.getTile(pos)
     local item = tile and containerAt(tile, stackpos, itemId)
+    -- (the very item the server named)
+    local exact = item and true or false
     if tile and not item then
         -- an older server: the top container with this id that no other
         -- corpse of the mark has (a new corpse lies on top)
@@ -176,7 +188,7 @@ local function onNew(pos, itemId, stackpos)
             end
         end
     end
-    table.insert(mark.corpses, { id = itemId, item = item, stackpos = item and item:getStackPos() })
+    table.insert(mark.corpses, { id = itemId, item = item, stackpos = item and item:getStackPos(), exact = exact })
 end
 
 -- "opened" comes to the killer and every party member when any of them
@@ -261,17 +273,27 @@ local function onCorpseMessage(protocol, opcode, buffer)
 end
 
 -- The server refused the last corpse tried: it is someone else's (still
--- protected); the mark takes another container on that tile
+-- protected); the mark takes another container on that tile. Unless it is
+-- the very item of the mark and the server says when the protection ends:
+-- then the mark waits for that, once
 local function onTextMessage(mode, text)
     if not lastTry or not text:find(NOT_OWNER) or g_clock.millis() - lastTry.at > REFUSAL_WINDOW then
         return
     end
     local mark = marks[lastTry.key]
     if mark then
-        table.insert(mark.refused, lastTry.item)
+        local left = tonumber(text:match(PROTECTION_LEFT))
         for _, corpse in ipairs(mark.corpses) do
             if corpse.item == lastTry.item then
-                corpse.item = nil
+                if corpse.exact and left and not corpse.rested then
+                    -- (a second more, for the rounding and the trip to the server)
+                    corpse.restUntil = g_clock.millis() + (left + 1) * 1000
+                    corpse.rested = true
+                else
+                    table.insert(mark.refused, lastTry.item)
+                    corpse.item = nil
+                    corpse.exact = false
+                end
             end
         end
     end
@@ -279,17 +301,19 @@ local function onTextMessage(mode, text)
     scan()
 end
 
--- Your unopened corpses that are in view:
+-- Your unopened corpses that are in view (not those waiting for their
+-- protection to end):
 -- { { pos = Position, item = Item, mark = table } } (mark: the same table for
 -- the same corpse while it is marked; client_automations opens them)
 function getMyCorpses()
     local list = {}
+    local now = g_clock.millis()
     for _, mark in pairs(marks) do
         local tile = g_map.getTile(mark.pos)
         if tile then
             resolve(mark, tile)
             for _, corpse in ipairs(mark.corpses) do
-                if corpse.item then
+                if corpse.item and not (corpse.restUntil and now < corpse.restUntil) then
                     table.insert(list, { pos = mark.pos, item = corpse.item, mark = corpse })
                 end
             end
@@ -302,6 +326,13 @@ end
 function openMyCorpse(corpse)
     lastTry = { key = key(corpse.pos), item = corpse.item, at = g_clock.millis() }
     g_game.open(corpse.item)
+end
+
+-- Uses a tool (knife, stake) on one of getMyCorpses(); a refusal is handled
+-- as for an open
+function useOnMyCorpse(tool, corpse)
+    lastTry = { key = key(corpse.pos), item = corpse.item, at = g_clock.millis() }
+    g_game.useWith(tool, corpse.item)
 end
 
 local function onGameEnd()
