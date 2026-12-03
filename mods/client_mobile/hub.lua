@@ -29,7 +29,7 @@ local SETTINGS = {
                 help = 'NPC names are drawn in blue so they stand out from players.' },
             { key = 'walkFirstStepDelay', kind = 'step', text = 'Walk delay after first step', min = 50, max = 500,
                 step = 25, unit = 'ms',
-                help = 'How long you stand after the first step before walking on, when the D-pad or stick is held.' },
+                help = 'How long you stand after the first step before walking on, when the D-pad, the stick or a game controller is held.' },
             { id = 'clientBuild', kind = 'build', text = 'Client version',
                 help = 'The build of the game client you are running. Check asks the website for a newer one; an update loads when you log out.' },
         },
@@ -54,8 +54,8 @@ local SETTINGS = {
                 help = 'Frames per second and the client build, in the top left corner of the game view.' },
             { key = 'showPing', kind = 'toggle', text = 'Show ping',
                 help = 'Your connection delay to the server in milliseconds, in the top left corner of the game view.' },
-            { key = 'soundMaster', kind = 'step', text = 'Volume', min = 0, max = 100, step = 10, unit = '%',
-                help = 'Volume of all game sounds. 0% is muted.' },
+            { id = 'volume', kind = 'step', text = 'Volume', min = 0, max = 100, step = 10, unit = '%',
+                help = 'How loud the mana sound plays (Automations: Mana sound), the only sound of this game. 0% is muted.' },
         },
     },
     {
@@ -179,6 +179,8 @@ local function rowValue(row)
         return modules.client_typing.isEnabled()
     elseif row.id == 'sharpness' then
         return getSharpness()
+    elseif row.id == 'volume' then
+        return modules.client_automations.getVolume()
     end
 end
 
@@ -216,6 +218,8 @@ local function setRowValue(row, value)
         modules.client_typing.setEnabled(value)
     elseif row.id == 'sharpness' then
         setSharpness(value)
+    elseif row.id == 'volume' then
+        modules.client_automations.setVolume(value)
     end
 end
 
@@ -254,6 +258,8 @@ local function rowAvailable(row)
         return g_platform.isBrowser()
     elseif row.id == 'typing' or row.id == 'clearWords' then
         return modules.client_typing and modules.client_typing.isEnabled ~= nil
+    elseif row.id == 'volume' then
+        return modules.client_automations and modules.client_automations.getVolume ~= nil
     elseif row.id == 'clientBuild' then
         return modules.client_updates and modules.client_updates.getBuildText and
             modules.client_updates.getBuildText() ~= nil

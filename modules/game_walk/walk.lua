@@ -256,13 +256,25 @@ function WalkController:onTerminate()
 end
 
 --- Walking from the touch joystick or a game controller: called every few
---- milliseconds with the direction while held (one step at a time, like a
---- held arrow key), and with nil on release
+--- milliseconds with the direction while held, and with nil on release.
+--- Like a held arrow key: one step at once, then "Walk delay after first
+--- step" (walkFirstStepDelay, the keyboard's repeat delay) standing, then
+--- one step after the other (a step that has to wait is queued)
+local controllerHeldSince -- millis of the hold's first step; nil: not held
 function controllerWalk(dir)
-    if dir then
-        walk(dir)
-    else
+    if not dir then
+        controllerHeldSince = nil
         cancelWalkEvent()
+        return
+    end
+    local now = g_clock.millis()
+    if not controllerHeldSince then
+        controllerHeldSince = now
+        walk(dir)
+        return
+    end
+    if now - controllerHeldSince >= (modules.client_options.getOption('walkFirstStepDelay') or 200) then
+        walk(dir)
     end
 end
 
@@ -314,6 +326,7 @@ end
 --- Cleans up resources when the game ends.
 function WalkController:onGameEnd()
     stopSmartWalk()
+    controllerHeldSince = nil
 end
 
 --- Utility functions for binding and unbinding keys.
