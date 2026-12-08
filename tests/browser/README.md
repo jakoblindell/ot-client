@@ -1,0 +1,67 @@
+# Browser tests
+
+Tests of the web client in headless Chromium (Playwright), written while
+fixing its bugs (ot-client#207). The Lua tests next door are in
+[`tests/lua`](../lua).
+
+- **`stand-in/`**: `browser/shell.html` with a stand-in for the engine
+  (`mocks/`), which records the keys, text and pastes the engine would
+  get. The page's own keyboard, text field and clipboard handling. Seconds.
+- **`bundle/`**: the real client, from a browser build (the Browser Bundle
+  artifact). A test can add a driver mod to a copy of the build
+  (`lib/bundle.js`), switched on from the page through
+  `window.otclientConfig`; it is never shipped. About 40 s.
+
+| Test | What it checks |
+|---|---|
+| `stand-in/altgr` | AltGr characters (@ { € \\) are typed on Windows (#204) |
+| `stand-in/clipboard-shortcuts` | Ctrl/Cmd+C/V/X with the browser clipboard, Apple and other keyboards (#146) |
+| `stand-in/typing-once` | hardware and on-screen keyboard type each character once, touch and desktop (#110) |
+| `bundle/ui-setup-rotation` | the "Build your UI" offer after the phone turns (#111) |
+
+## Turning it on in CI
+
+The jobs **Browser tests** and **Browser tests (real client)** in
+`.github/workflows/web-build.yml` run only when the switch is on. While it
+is off they are skipped, which blocks nothing.
+
+- **Always:** Settings → Secrets and variables → Actions → Variables →
+  New repository variable `BROWSER_TESTS` = `on`. Any other value, or no
+  variable, is off.
+- **Once:** Actions → Web Build → Run workflow (on any branch); "Browser
+  tests" is ticked by default.
+
+## Running them
+
+```sh
+cd tests/browser
+npm install && npx playwright install chromium
+node run.js                                  # stand-in tests
+node run.js --bundle <browser build folder>  # and the real client's
+node run.js --only altgr                     # one test
+../lua/run.sh                                # the Lua tests (luajit)
+```
+
+A browser build is a folder with `otclient.html`, `.js`, `.wasm` and
+`.data`: the Browser Bundle artifact of a Web Build run, the
+`otclient-web.zip` of a pre-release, or your own build.
+
+## Adding a test
+
+A file `stand-in/<name>.test.js` or `bundle/<name>.test.js`:
+
+```js
+module.exports = {
+  about: 'what it checks (#issue)',
+  async run(t) {
+    const server = await t.serveShell('engine-keys.js'); // or t.serveBundle(t.bundle)
+    const page = await (await t.browser.newContext()).newPage();
+    await page.goto(server.base + '/');
+    t.check('what should be true', ok, detail);
+    server.close();
+  },
+};
+```
+
+`t.knownOpen('#123', name, ok, detail)` is a check for a bug that is still
+open: it is reported, does not fail the run, and says so once it passes.
