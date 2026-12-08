@@ -183,23 +183,47 @@ jobs:
     needs: build-browser
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    # Only the newest build publishes (ot-client#209). Builds of quick merges
+    # finish in any order, so publishes run one at a time (two at once
+    # collided with HTTP 422) and each first checks that its commit is still
+    # the branch's head: whatever the order, an older build skips. (GitHub
+    # keeps one waiting job per group: a third publish within a minute
+    # cancels the waiting one; re-run that run's publish if it was newest.)
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}-latest
     steps:
+      # (a newer commit's build publishes instead; this job still succeeds)
+      - name: Check this is the newest commit
+        id: head
+        run: |
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)"
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "newest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "newest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Pre-release not published::${GITHUB_REF_NAME} has moved on to ${head::7}; that build publishes $TAG, not this one (${GITHUB_SHA::7})"
+          fi
+
       - name: Download browser artifact
+        if: steps.head.outputs.newest == 'true'
         uses: actions/download-artifact@v5
         with:
           name: otclient-browser-${{ github.sha }}
 
       - name: Package bundle
+        if: steps.head.outputs.newest == 'true'
         run: |
           cd build-emscripten-web
           zip -r ../otclient-web.zip .
 
       - name: Replace pre-release
+        if: steps.head.outputs.newest == 'true'
         run: |
           gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
           gh release create "$TAG" otclient-web.zip \
