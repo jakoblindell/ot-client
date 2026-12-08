@@ -7,6 +7,10 @@ on:
         description: "UI screenshots: save this run's images as the new baseline (commits to the branch; web-client-792 does this by itself after every push)"
         type: boolean
         default: false
+      browser_tests:
+        description: "Browser tests: run them in this run, whatever the BROWSER_TESTS variable says"
+        type: boolean
+        default: true
   push:
     branches:
       - web-client-792
@@ -177,6 +181,78 @@ jobs:
             exit 0
           fi
           git push origin "HEAD:${GITHUB_REF_NAME}"
+
+  # Browser tests (ot-client#207, tests/browser/README.md): switched on by
+  # the repository variable BROWSER_TESTS = on (Settings, Secrets and
+  # variables, Actions, Variables), and on a manual run (browser_tests).
+  # While it is off these jobs are skipped, which blocks nothing.
+  # The stand-in tests (browser/shell.html with a stand-in for the engine)
+  # need no build and start at once; the real client's tests run on the
+  # Browser Bundle artifact. (The Lua tests, tests/lua, always run: CI's Lua
+  # job, reusable-tests-lua.yml.)
+  browser-tests:
+    name: Browser tests
+    if: vars.BROWSER_TESTS == 'on' || (github.event_name == 'workflow_dispatch' && inputs.browser_tests)
+    # (as UI screenshots: Playwright 1.56 has no Chromium for Ubuntu 26.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - &setup-node
+        name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      # (Chromium is kept between runs, a new copy when the Playwright
+      # version in package.json changes; its system libraries come from apt)
+      - &cache-chromium
+        name: Restore Chromium
+        id: chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tests/browser/package.json') }}
+
+      - &install-playwright
+        name: Install Playwright and Chromium
+        working-directory: tests/browser
+        env:
+          CACHED: ${{ steps.chromium.outputs.cache-hit }}
+        run: |
+          npm install --no-audit --no-fund
+          if [ "$CACHED" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      - name: Stand-in tests
+        working-directory: tests/browser
+        run: node run.js --suite stand-in
+
+  browser-tests-client:
+    name: Browser tests (real client)
+    needs: build-browser
+    if: vars.BROWSER_TESTS == 'on' || (github.event_name == 'workflow_dispatch' && inputs.browser_tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Download browser artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: otclient-browser-${{ github.sha }}
+
+      - *setup-node
+      - *cache-chromium
+      - *install-playwright
+
+      - name: Real client tests
+        working-directory: tests/browser
+        run: node run.js --bundle ../../build-emscripten-web --suite bundle
 
   publish:
     name: Publish pre-release

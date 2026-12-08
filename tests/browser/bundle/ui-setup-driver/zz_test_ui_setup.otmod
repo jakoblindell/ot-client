@@ -1,0 +1,9 @@
+Module
+  name: zz_test_ui_setup
+  description: test driver for tests/browser/bundle/ui-setup-rotation.test.js (added to a copy of the bundle by the test; never shipped)
+  author: ot-client tests
+  sandboxed: true
+  scripts: [ driver ]
+  autoload: true
+  autoload-priority: 9999
+  @onLoad: init()
