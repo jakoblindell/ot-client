@@ -40,7 +40,8 @@ public:
 
     void updatePressedWidget(const UIWidgetPtr& newPressedWidget, const Point& clickedPos = {}, bool fireClicks = true);
     void updatePressedWidgetHTML(const UIWidgetList& widgets, const Point& clickedPos = {}, bool fireClicks = true);
-    bool updateDraggingWidget(const UIWidgetPtr& draggingWidget, const Point& clickedPos = {});
+    // (no position: the drag is cancelled, nothing is dropped)
+    bool updateDraggingWidget(const UIWidgetPtr& draggingWidget, const std::optional<Point>& clickedPos = std::nullopt);
     void updateHoveredWidget(bool now = false);
     void updateHoveredText(bool now = false);
 
