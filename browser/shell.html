@@ -433,10 +433,12 @@
           ev.stopPropagation();
         });
         document.addEventListener("keydown", function (ev) {
-          // (Ctrl and Cmd make shortcuts, not text)
+          // (Ctrl and Cmd make shortcuts, not text. AltGr is not one: on
+          // Windows it comes as Ctrl+Alt, and it types @ { [ \ € and more on
+          // many layouts; ot-client#204)
+          var altGraph = ev.getModifierState && ev.getModifierState("AltGraph");
           if (
-            !ev.ctrlKey &&
-            !ev.metaKey &&
+            (altGraph || (!ev.ctrlKey && !ev.metaKey)) &&
             ev.key !== "Enter" &&
             ev.key !== "Escape" &&
             ev.key !== "Backspace" &&
