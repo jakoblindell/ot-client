@@ -513,7 +513,7 @@ function EnterGame.postCacheInfo()
             return
         end
 
-        local success, response = pcall(function() return json.decode(jsonString) end)
+        local success, response = pcall(HTTP.decodeJSON, jsonString)
         if not success or not response then
             reportRequestWarning(requestType, "Failed to parse JSON response")
             return
@@ -533,7 +533,7 @@ function EnterGame.postCacheInfo()
 
     end
 
-    HTTP.post(Services.status, json.encode({
+    HTTP.post(Services.status, HTTP.encodeJSON({
         type = requestType
     }), onRecvInfo, false)
 end
@@ -552,7 +552,7 @@ function EnterGame.postEventScheduler()
             return
         end
 
-        local success, response = pcall(function() return json.decode(jsonString) end)
+        local success, response = pcall(HTTP.decodeJSON, jsonString)
         if not success or not response then
             reportRequestWarning(requestType, "Failed to parse JSON response")
             return
@@ -566,7 +566,7 @@ function EnterGame.postEventScheduler()
         modules.client_bottommenu.setEventsSchedulerCalender(response.eventlist)
     end
 
-    HTTP.post(Services.status, json.encode({
+    HTTP.post(Services.status, HTTP.encodeJSON({
         type = requestType
     }), onRecvInfo, false)
 end
@@ -585,7 +585,7 @@ function EnterGame.postShowOff()
             return
         end
 
-        local success, response = pcall(function() return json.decode(jsonString) end)
+        local success, response = pcall(HTTP.decodeJSON, jsonString)
         if not success or not response then
             reportRequestWarning(requestType, "Failed to parse JSON response")
             return
@@ -599,7 +599,7 @@ function EnterGame.postShowOff()
         modules.client_bottommenu.setShowOffData(response)
     end
 
-    HTTP.post(Services.status, json.encode({
+    HTTP.post(Services.status, HTTP.encodeJSON({
         type = requestType
     }), onRecvInfo, false)
 end
@@ -619,7 +619,7 @@ function EnterGame.postShowCreatureBoost()
             return
         end
 
-        local success, response = pcall(function() return json.decode(jsonString) end)
+        local success, response = pcall(HTTP.decodeJSON, jsonString)
         if not success or not response then
             reportRequestWarning(requestType, "Failed to parse JSON response")
             return
@@ -633,7 +633,7 @@ function EnterGame.postShowCreatureBoost()
         modules.client_bottommenu.setBoostedCreatureAndBoss(response)
     end
 
-    HTTP.post(Services.status, json.encode({
+    HTTP.post(Services.status, HTTP.encodeJSON({
         type = requestType
     }), onRecvInfo, false)
 end
@@ -831,7 +831,7 @@ function EnterGame.loginSuccess(requestId, jsonSession, jsonWorlds, jsonCharacte
     end
 
     local worlds = {}
-    for _, world in ipairs(json.decode(jsonWorlds)) do
+    for _, world in ipairs(HTTP.decodeJSON(jsonWorlds)) do
         worlds[world.id] = {
             name = world.name,
             ip = world.externaladdressprotected,
@@ -842,7 +842,7 @@ function EnterGame.loginSuccess(requestId, jsonSession, jsonWorlds, jsonCharacte
     end
 
     local characters = {}
-    for index, character in ipairs(json.decode(jsonCharacters)) do
+    for index, character in ipairs(HTTP.decodeJSON(jsonCharacters)) do
         local world = worlds[character.worldid]
         characters[index] = {
             name = character.name,
@@ -865,7 +865,7 @@ function EnterGame.loginSuccess(requestId, jsonSession, jsonWorlds, jsonCharacte
         }
     end
 
-    local session = json.decode(jsonSession)
+    local session = HTTP.decodeJSON(jsonSession)
 
     local premiumUntil = tonumber(session.premiumuntil)
 
