@@ -187,8 +187,9 @@ jobs:
   # variables, Actions, Variables), and on a manual run (browser_tests).
   # While it is off these jobs are skipped, which blocks nothing.
   # The stand-in tests (browser/shell.html with a stand-in for the engine)
-  # and the Lua tests need no build and start at once; the real client's
-  # tests run on the Browser Bundle artifact.
+  # need no build and start at once; the real client's tests run on the
+  # Browser Bundle artifact. (The Lua tests, tests/lua, always run: CI's Lua
+  # job, reusable-tests-lua.yml.)
   browser-tests:
     name: Browser tests
     if: vars.BROWSER_TESTS == 'on' || (github.event_name == 'workflow_dispatch' && inputs.browser_tests)
@@ -197,12 +198,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-
-      - name: Setup LuaJIT
-        run: sudo apt-get update && sudo apt-get install -y luajit
-
-      - name: Lua tests
-        run: tests/lua/run.sh
 
       - &setup-node
         name: Set up Node

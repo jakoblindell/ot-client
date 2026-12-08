@@ -1,8 +1,9 @@
 # Browser tests
 
 Tests of the web client in headless Chromium (Playwright), written while
-fixing its bugs (ot-client#207). The Lua tests next door are in
-[`tests/lua`](../lua).
+fixing its bugs (ot-client#207). The Lua tests next door,
+[`tests/lua`](../lua), are not switched: they always run in CI's Lua job
+(`reusable-tests-lua.yml`).
 
 - **`stand-in/`**: `browser/shell.html` with a stand-in for the engine
   (`mocks/`), which records the keys, text and pastes the engine would

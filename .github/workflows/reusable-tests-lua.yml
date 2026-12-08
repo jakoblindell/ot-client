@@ -32,3 +32,8 @@ jobs:
             fi
           done < <(find data modules mods -type f -name "*.lua" -print0)
           exit "${failed}"
+
+      # Client Lua under LuaJIT with a mocked client and a fake server
+      # (tests/lua, ot-client#207): fast and deterministic, so always run
+      - name: Lua tests
+        run: tests/lua/run.sh
