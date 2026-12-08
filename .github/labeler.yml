@@ -1,6 +1,25 @@
 ---
-"Area: Source":
-  - any: ['src/**/*']
+# Areas for the PR - Labels workflow (actions/labeler v5+ format)
+"Area: Engine":
+  - changed-files:
+      - any-glob-to-any-file: ['src/**']
 
-"Area: Datapack":
-  - any: ['data/**/*']
+"Area: Lua":
+  - changed-files:
+      - any-glob-to-any-file: ['modules/**', 'mods/**', 'init.lua', 'otclientrc.lua']
+
+"Area: Data":
+  - changed-files:
+      - any-glob-to-any-file: ['data/**']
+
+"Area: Web":
+  - changed-files:
+      - any-glob-to-any-file: ['browser/**', 'Dockerfile.browser*']
+
+"Area: CI":
+  - changed-files:
+      - any-glob-to-any-file: ['.github/**', 'tools/ui-gallery/**']
+
+"Area: Docs":
+  - changed-files:
+      - any-glob-to-any-file: ['docs/**', '*.md']

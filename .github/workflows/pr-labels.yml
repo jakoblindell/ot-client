@@ -1,0 +1,25 @@
+---
+# Labels each pull request by the areas it changes (.github/labeler.yml).
+# Runs on pull_request, not pull_request_target: GitHub blocks
+# pull_request_target in public repositories by default since 2026-12-02,
+# and every pull request here comes from a branch in this repository, so
+# the token gets the write access asked for below. Pull requests from forks
+# get a read-only token, so they are skipped.
+name: 'PR - Labels'
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v6.0.1
+        with:
+          repo-token: '${{ secrets.GITHUB_TOKEN }}'
+          sync-labels: true
