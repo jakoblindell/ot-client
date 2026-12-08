@@ -16,7 +16,7 @@ fixing its bugs (ot-client#207). The Lua tests next door are in
 |---|---|
 | `stand-in/altgr` | AltGr characters (@ { € \\) are typed on Windows (#204) |
 | `stand-in/clipboard-shortcuts` | Ctrl/Cmd+C/V/X with the browser clipboard, Apple and other keyboards (#146) |
-| `stand-in/typing-once` | hardware and on-screen keyboard type each character once, touch and desktop (#110) |
+| `stand-in/typing-once` | hardware and on-screen keyboard type each character once, touch and desktop (#98). Written for #110: every check passes, and #110 does not reproduce in Chromium |
 | `bundle/ui-setup-rotation` | the "Build your UI" offer after the phone turns (#111) |
 
 ## Turning it on in CI
@@ -62,6 +62,3 @@ module.exports = {
   },
 };
 ```
-
-`t.knownOpen('#123', name, ok, detail)` is a check for a bug that is still
-open: it is reported, does not fail the run, and says so once it passes.

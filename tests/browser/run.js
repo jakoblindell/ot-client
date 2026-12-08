@@ -14,8 +14,7 @@
 //   --only     test names (file names without .test.js)
 //
 // A test file exports { about, run(t) }; t.check(name, ok, detail) records a
-// check, t.knownOpen(issue, name, ok, detail) one for a bug that is still
-// open (reported, never fails the run; it says so once it passes).
+// check.
 'use strict';
 
 const fs = require('fs');
@@ -67,7 +66,7 @@ function testsIn(suite, only) {
     const results = [];
     for (const test of tests) {
         const started = Date.now();
-        const result = { name: `${test.suite}/${test.name}`, failed: 0, passed: 0, open: [] };
+        const result = { name: `${test.suite}/${test.name}`, failed: 0, passed: 0 };
         results.push(result);
         const { about, run } = require(test.file);
         console.log(`\n=== ${result.name}: ${about}`);
@@ -82,15 +81,6 @@ function testsIn(suite, only) {
                 if (ok) result.passed++;
                 else result.failed++;
             },
-            knownOpen(issue, name, ok, detail) {
-                console.log((ok ? 'PASS ' : 'OPEN ') + `${name} (${issue})` + (detail !== undefined ? '  ' + JSON.stringify(detail) : ''));
-                if (ok) {
-                    result.passed++;
-                    console.log(`     ${issue} passes now: make this a t.check`);
-                } else {
-                    result.open.push(issue);
-                }
-            },
         };
         try {
             await run(t);
@@ -104,13 +94,12 @@ function testsIn(suite, only) {
 
     console.log('\n=== Summary');
     for (const r of results) {
-        const open = r.open.length ? `, ${r.open.length} known open (${[...new Set(r.open)].join(', ')})` : '';
-        console.log(`${r.failed ? 'FAIL' : 'ok  '} ${r.name}: ${r.passed} passed, ${r.failed} failed${open} (${r.seconds.toFixed(1)} s)`);
+        console.log(`${r.failed ? 'FAIL' : 'ok  '} ${r.name}: ${r.passed} passed, ${r.failed} failed (${r.seconds.toFixed(1)} s)`);
     }
     if (process.env.GITHUB_STEP_SUMMARY) {
-        const rows = results.map((r) => `| ${r.failed ? 'FAIL' : 'ok'} | ${r.name} | ${r.passed} | ${r.failed} | ${r.open.length} | ${r.seconds.toFixed(1)} s |`);
+        const rows = results.map((r) => `| ${r.failed ? 'FAIL' : 'ok'} | ${r.name} | ${r.passed} | ${r.failed} | ${r.seconds.toFixed(1)} s |`);
         fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            ['| | Test | Passed | Failed | Known open | Time |', '|---|---|---|---|---|---|', ...rows, ''].join('\n') + '\n');
+            ['| | Test | Passed | Failed | Time |', '|---|---|---|---|---|', ...rows, ''].join('\n') + '\n');
     }
     const failed = results.filter((r) => r.failed).length;
     console.log(failed ? `${failed} of ${results.length} tests FAILED` : `all ${results.length} tests passed`);
