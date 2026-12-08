@@ -184,14 +184,12 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # Only the newest build publishes (ot-client#209). Builds of quick merges
-    # finish in any order, so publishes run one at a time (two at once
-    # collided with HTTP 422) and each first checks that its commit is still
-    # the branch's head: whatever the order, an older build skips. (GitHub
-    # keeps one waiting job per group: a third publish within a minute
-    # cancels the waiting one; re-run that run's publish if it was newest.)
-    concurrency:
-      group: publish-${{ github.ref }}
-      cancel-in-progress: false
+    # finish in any order, so a build publishes only while its commit is
+    # still the branch's head: checked first, and again just before the
+    # release is replaced. The head moves at push time, long before any build
+    # gets here, so two runs of different commits can't both pass. (No
+    # concurrency group: it keeps one waiting job, and an older build
+    # arriving later would replace the newest one's.)
     permissions:
       contents: write
     env:
@@ -222,13 +220,30 @@ jobs:
           cd build-emscripten-web
           zip -r ../otclient-web.zip .
 
+      # (checked again: a push during this job means a newer build publishes.
+      # Retried for a collision with a re-run of the same commit, HTTP 422.)
       - name: Replace pre-release
         if: steps.head.outputs.newest == 'true'
         run: |
-          gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
-          gh release create "$TAG" otclient-web.zip \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --prerelease \
-            --title "Web client (${GITHUB_REF_NAME}, ${GITHUB_SHA::7})" \
-            --notes "Browser build of ${GITHUB_SHA} (${GITHUB_REF_NAME}). Game assets (Tibia.dat/Tibia.spr) are not included."
+          still_head() {
+            # (a failed lookup stops the job: never publish without knowing)
+            head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)" || exit 1
+            [ "$head" = "$GITHUB_SHA" ] && return 0
+            echo "::notice title=Pre-release not published::${GITHUB_REF_NAME} has moved on to ${head::7}; that build publishes $TAG, not this one (${GITHUB_SHA::7})"
+            return 1
+          }
+          for attempt in 1 2 3 4; do
+            still_head || exit 0
+            gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+            if gh release create "$TAG" otclient-web.zip \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "Web client (${GITHUB_REF_NAME}, ${GITHUB_SHA::7})" \
+              --notes "Browser build of ${GITHUB_SHA} (${GITHUB_REF_NAME}). Game assets (Tibia.dat/Tibia.spr) are not included."; then
+              exit 0
+            fi
+            echo "::warning title=Pre-release::publishing failed (attempt $attempt of 4)"
+            sleep $((attempt * 10))
+          done
+          exit 1
