@@ -357,11 +357,16 @@ void BrowserWindow::poll() {
         }));
 
         // clang-format off
+        // The page's paste handler (browser/shell.html) hands the pasted
+        // text over here; null: the browser did not paste (ot-client#146)
         MAIN_THREAD_ASYNC_EM_ASM({
-            document.addEventListener("paste", function(event){
-                Module["ccall"]("paste_return", "number",["string", "number"],[event.clipboardData.getData("text/plain"), $0]);
-            });
+            var window_ = $0;
+            window.otPaste = function (text) {
+                Module["ccall"]("paste_return", "number", ["string", "number"], [text, window_]);
+            };
         }, this);
+        // Cmd is the shortcut key on Apple keyboards (set by the page)
+        m_appleKeyboard = MAIN_THREAD_EM_ASM_INT({ return window.otAppleKeyboard ? 1 : 0; }) != 0;
         // (the on-screen keyboard for touch screens is in browser/shell.html,
         // fed by UIManager::publishTextInputs, ot-client#95)
         // clang-format on
@@ -374,13 +379,37 @@ void BrowserWindow::poll() {
 }
 
 extern "C" {
-    //Called from javascript
+    // Called from javascript, on the page's thread: the window's own thread
+    // pastes. No text: the browser did not paste.
     EMSCRIPTEN_KEEPALIVE inline int paste_return(char const* paste_data, void* callback_data) {
         // The browser gives UTF-8; the client's text is Latin-1 (like the
         // 7.x protocol and fonts)
-        static_cast<BrowserWindow*>(callback_data)->setClipboardText(stdext::utf8_to_latin1(paste_data));
+        std::optional<std::string> text;
+        if (paste_data)
+            text = stdext::utf8_to_latin1(paste_data);
+        auto* window = static_cast<BrowserWindow*>(callback_data);
+        g_mainDispatcher.addEvent([window, text = std::move(text)] { window->paste(text); });
         return 1;
     }
+}
+
+// The page let the browser paste instead of sending its Ctrl+V (Cmd+V) here
+// (browser/shell.html): the Ctrl+V comes now, with the pasted text in the
+// clipboard. Also for a paste from the browser's own menus.
+void BrowserWindow::paste(const std::optional<std::string>& text) {
+    if (text) {
+        std::scoped_lock lock(m_clipboardMutex);
+        m_clipboardText = *text;
+    }
+    const int modifiers = m_inputEvent.keyboardModifiers;
+    m_inputEvent.keyboardModifiers = Fw::KeyboardCtrlModifier | Fw::KeyboardPrimaryModifier;
+    for (const auto type : { Fw::KeyDownInputEvent, Fw::KeyPressInputEvent, Fw::KeyUpInputEvent }) {
+        m_inputEvent.reset(type);
+        m_inputEvent.keyCode = Fw::KeyV;
+        if (m_onInputEvent)
+            m_onInputEvent(m_inputEvent);
+    }
+    m_inputEvent.keyboardModifiers = modifiers;
 }
 
 void BrowserWindow::handleMouseCallback(int eventType, const EmscriptenMouseEvent* mouseEvent) {
@@ -593,9 +622,18 @@ void BrowserWindow::handleKeyboardCallback(int eventType, const EmscriptenKeyboa
                 break;
             }
         }
-        if (eventType == EMSCRIPTEN_EVENT_KEYDOWN)
+        // Apple keyboards: Cmd does what Ctrl does elsewhere (copy, paste,
+        // the client's shortcuts; ot-client#146)
+        if (m_appleKeyboard && keyCode == Fw::KeyMeta)
+            keyCode = Fw::KeyCtrl;
+        if (eventType == EMSCRIPTEN_EVENT_KEYDOWN) {
             processKeyDown(keyCode);
-        else if (eventType == EMSCRIPTEN_EVENT_KEYUP)
+            // macOS sends no key up for a key let go while Cmd is held: such
+            // a key is down for this key down only (while it is held, the
+            // system repeats the key down)
+            if (m_appleKeyboard && keyboardEvent->metaKey && keyCode != Fw::KeyCtrl && keyCode != Fw::KeyShift && keyCode != Fw::KeyAlt)
+                processKeyUp(keyCode);
+        } else if (eventType == EMSCRIPTEN_EVENT_KEYUP)
             processKeyUp(keyCode);
     }
 }
@@ -617,16 +655,22 @@ void BrowserWindow::setVerticalSync(bool enable) {
 }
 
 std::string BrowserWindow::getClipboardText() {
+    std::scoped_lock lock(m_clipboardMutex);
     return m_clipboardText;
 }
 
 void BrowserWindow::setClipboardText(const std::string_view text) {
-    m_clipboardText = std::string(text);
-    // Latin-1 inside the client, UTF-8 for the browser's clipboard
+    {
+        std::scoped_lock lock(m_clipboardMutex);
+        m_clipboardText = std::string(text);
+    }
+    // Latin-1 inside the client, UTF-8 for the browser's clipboard. The page
+    // writes it (browser/shell.html: Safari takes it only as part of the
+    // Ctrl+C / Cmd+C key, and a refused write must not end in an error).
     const std::string content = stdext::latin1_to_utf8(text);
     // clang-format off
     MAIN_THREAD_EM_ASM({
-        navigator.clipboard.writeText(UTF8ToString($0));
+        if (window.otCopy) window.otCopy(UTF8ToString($0));
     }, content.c_str());
     // clang-format on
 }
