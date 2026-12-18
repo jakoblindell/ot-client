@@ -129,83 +129,103 @@ HubLogout < OtButtonDanger
   margin-top: 12
   !text: tr('Logout')
 
+// The hub's panel: back, title, contrast and close along the top, the tabs,
+// the list and the footer under them
+HubPanel < OtPanel
+
+  OtIconButton
+    id: back
+    anchors.top: parent.top
+    anchors.left: parent.left
+    width: 90
+    visible: false
+
+  OtTitle
+    id: title
+    anchors.top: parent.top
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: 10
+
+  OtIconButton
+    id: close
+    anchors.top: parent.top
+    anchors.right: parent.right
+    !text: 'X'
+
+  OtButton
+    id: contrast
+    anchors.top: parent.top
+    anchors.right: close.left
+    margin-right: 6
+    width: 40
+
+    // the half-circle (ot-client#52), gold when contrast is on
+    UIWidget
+      id: icon
+      anchors.centerIn: parent
+      size: 24 24
+      image-source: /images/ui/ot/icons/contrast
+      phantom: true
+
+  OtTabRow
+    id: tabs
+    anchors.top: close.bottom
+    anchors.left: parent.left
+    anchors.right: parent.right
+    margin-top: 10
+    visible: false
+
+  // Under the list, for a page's controls that stay put (the Journal's
+  // filter); no height when empty
+  UIWidget
+    id: footer
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    height: 0
+
+  ScrollablePanel
+    id: list
+    anchors.top: tabs.bottom
+    anchors.left: parent.left
+    anchors.right: listScroll.left
+    anchors.bottom: footer.top
+    margin-top: 10
+    margin-right: 6
+    vertical-scrollbar: listScroll
+    layout:
+      type: verticalBox
+
+  VerticalScrollBar
+    id: listScroll
+    anchors.top: tabs.bottom
+    anchors.bottom: footer.top
+    anchors.right: parent.right
+    margin-top: 10
+    step: 52
+    pixels-scroll: true
+
+// Touch: the panel over a dim layer; a tap beside it closes the hub
 HubSheet < OtBackdrop
-  OtPanel
+  HubPanel
     id: panel
     anchors.centerIn: parent
     size: 500 560
 
-    OtIconButton
-      id: back
-      anchors.top: parent.top
-      anchors.left: parent.left
-      width: 90
-      visible: false
+// Desktop (ot-client#211): the same panel as a window over the game, moved
+// by dragging; no dim layer, so the game goes on around it
+HubWindowPanel < HubPanel
+  __class: UIWindow
 
-    OtTitle
-      id: title
-      anchors.top: parent.top
-      anchors.horizontalCenter: parent.horizontalCenter
-      margin-top: 10
+HubWindow < UIWidget
+  anchors.fill: parent
+  phantom: true
+  focusable: true
 
-    OtIconButton
-      id: close
-      anchors.top: parent.top
-      anchors.right: parent.right
-      !text: 'X'
-
-    OtButton
-      id: contrast
-      anchors.top: parent.top
-      anchors.right: close.left
-      margin-right: 6
-      width: 40
-
-      // the half-circle (ot-client#52), gold when contrast is on
-      UIWidget
-        id: icon
-        anchors.centerIn: parent
-        size: 24 24
-        image-source: /images/ui/ot/icons/contrast
-        phantom: true
-
-    OtTabRow
-      id: tabs
-      anchors.top: close.bottom
-      anchors.left: parent.left
-      anchors.right: parent.right
-      margin-top: 10
-      visible: false
-
-    // Under the list, for a page's controls that stay put (the Journal's
-    // filter); no height when empty
-    UIWidget
-      id: footer
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.bottom: parent.bottom
-      height: 0
-
-    ScrollablePanel
-      id: list
-      anchors.top: tabs.bottom
-      anchors.left: parent.left
-      anchors.right: listScroll.left
-      anchors.bottom: footer.top
-      margin-top: 10
-      margin-right: 6
-      vertical-scrollbar: listScroll
-      layout:
-        type: verticalBox
-
-    VerticalScrollBar
-      id: listScroll
-      anchors.top: tabs.bottom
-      anchors.bottom: footer.top
-      anchors.right: parent.right
-      margin-top: 10
-      step: 52
-      pixels-scroll: true
+  HubWindowPanel
+    id: panel
+    anchors.centerIn: parent
+    size: 500 560
 
 HubHelp < OtBackdrop
   OtPanel
@@ -223,6 +243,7 @@ HubHelp < OtBackdrop
       phantom: true
 
     OtHint
+      id: hint
       anchors.bottom: parent.bottom
       anchors.right: parent.right
       !text: tr('Tap to close')

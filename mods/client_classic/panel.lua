@@ -1,8 +1,8 @@
 -- Classic right-hand panel (desktop only), as in the classic OTClient:
 -- the inventory with the combat modes beside it (attack, balanced and
--- defense; stand, chase and secure mode), Stop, Options and Logout under
--- them, and a row of Skills, Battle, VIP and More.. buttons under the
--- inventory in place of the icon buttons panel. The inventory module keeps
+-- defense; stand, chase and secure mode), Stop, Hub (client_mobile's hub
+-- as a window, ot-client#211), Options and Logout under them, and a row of
+-- Skills, Battle, VIP and More.. buttons under the inventory in place of the icon buttons panel. The inventory module keeps
 -- working on its own widgets; this only moves them and hides extras.
 
 local GAP = 3
@@ -44,6 +44,12 @@ local MORE_MENU = {
 
 local mirrorEvent
 local buttonRow
+
+-- The hub (client_mobile, desktophub.lua), when there is one
+local function hub()
+    local mobile = modules.client_mobile
+    return mobile and mobile.toggleHub and mobile or nil
+end
 
 local function place(widget, anchors, margins)
     widget:breakAnchors()
@@ -89,9 +95,14 @@ local function setInventory(ui)
         { AnchorLeft, 'standPosture', AnchorLeft },
     })
 
-    -- Stop, Options and Logout under the combat modes
+    -- Stop, Hub, Options and Logout under the combat modes
     if not ui:getChildById('classicOptions') then
         for _, entry in ipairs({
+            { 'classicHub', 'Hub', function()
+                if hub() then
+                    hub().toggleHub()
+                end
+            end },
             { 'classicOptions', 'Options', function() modules.client_options.toggle() end },
             { 'classicLogout', 'Logout', function() modules.game_interface.tryLogout() end },
         }) do
@@ -100,21 +111,26 @@ local function setInventory(ui)
             button:setText(tr(entry[2]))
             button.onClick = entry[3]
         end
+        ui.classicHub:setTooltip(tr('Hub: journal, character, tasks, settings'))
     end
+    ui.classicHub:setVisible(hub() ~= nil)
     local previous = 'defense'
-    for _, id in ipairs({ 'stop', 'classicOptions', 'classicLogout' }) do
+    for _, id in ipairs({ 'stop', 'classicHub', 'classicOptions', 'classicLogout' }) do
         local button = ui:getChildById(id)
-        if id == 'stop' then
-            button:setStyle('ClassicPanelButton')
-            button:setText(tr('Stop'))
+        -- (no hub, no Hub button)
+        if id ~= 'classicHub' or hub() then
+            if id == 'stop' then
+                button:setStyle('ClassicPanelButton')
+                button:setText(tr('Stop'))
+            end
+            button:setHeight(BUTTON_HEIGHT)
+            place(button, {
+                { AnchorTop, previous, AnchorBottom },
+                { AnchorLeft, 'attack', AnchorLeft },
+                { AnchorRight, 'standPosture', AnchorRight },
+            }, { top = previous == 'defense' and 6 or GAP })
+            previous = id
         end
-        button:setHeight(BUTTON_HEIGHT)
-        place(button, {
-            { AnchorTop, previous, AnchorBottom },
-            { AnchorLeft, 'attack', AnchorLeft },
-            { AnchorRight, 'standPosture', AnchorRight },
-        }, { top = previous == 'defense' and 6 or GAP })
-        previous = id
     end
 
     -- Conditions (poisoned, haste, ...) along the bottom, under the inventory
@@ -163,6 +179,13 @@ end
 local function mirrorButtonStates()
     if not buttonRow then
         return
+    end
+    -- Hub: on while the hub is open
+    local inventory = modules.game_inventory and modules.game_inventory.inventoryController
+        and modules.game_inventory.inventoryController.ui
+    local hubButton = inventory and inventory:recursiveGetChildById('classicHub')
+    if hubButton and hub() and hubButton:isOn() ~= hub().isHubOpen() then
+        hubButton:setOn(hub().isHubOpen())
     end
     local options = modules.game_mainpanel and modules.game_mainpanel.optionsController
         and modules.game_mainpanel.optionsController.ui
