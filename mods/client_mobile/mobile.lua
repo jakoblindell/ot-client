@@ -1140,6 +1140,8 @@ function init()
         g_window.setMaxPixelRatio(getSharpness())
     end
     if not g_platform.isMobile() then
+        -- desktop: only the hub, from the top menu (desktophub.lua)
+        initDesktopHub()
         return
     end
     applyDefaultScale()
@@ -1205,6 +1207,7 @@ end
 
 function terminate()
     terminateTouchMode()
+    terminateDesktopHub()
     if not toolbar then
         return
     end

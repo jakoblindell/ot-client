@@ -7,6 +7,11 @@
 -- switch, a row of choices or - value +. Every setting is the client's own
 -- option (client_options), so desktop and phone stay the same. "?" next to a
 -- setting explains it (touch screens have no hover tooltips).
+--
+-- On desktop (ot-client#211) the same hub is a window over the game, opened
+-- from the top menu (desktophub.lua). Rows marked touch are for the touch
+-- layout only (the movement pad, its layout and hotbar, typing suggestions)
+-- and are left out there, as is a tab with no rows left.
 
 local CONTRAST_SETTING = 'client_mobile_hubContrast'
 
@@ -60,9 +65,9 @@ local SETTINGS = {
     },
     {
         id = 'controls', text = 'Controls', rows = {
-            { id = 'movement', kind = 'choice', text = 'Movement',
+            { touch = true, id = 'movement', kind = 'choice', text = 'Movement',
                 help = 'D-Pad: four arrows. D-Pad (8-way): with diagonals. Analog stick: follows your thumb.' },
-            { id = 'turnFromCentre', kind = 'toggle', text = 'Turn from the centre',
+            { touch = true, id = 'turnFromCentre', kind = 'toggle', text = 'Turn from the centre',
                 help = 'Touch the middle of the movement control and drag to turn without walking, like Ctrl+arrow. Touch outside the middle to walk.' },
             { id = 'controller', kind = 'button', text = 'Game controller', buttonText = 'Bind...',
                 help = 'Choose which hotbar slot each controller button uses. Walk with the stick or D-pad.' },
@@ -72,19 +77,19 @@ local SETTINGS = {
     },
     {
         id = 'layout', text = 'Layout', rows = {
-            { id = 'viewSize', kind = 'choice', text = 'Game view size',
+            { touch = true, id = 'viewSize', kind = 'choice', text = 'Game view size',
                 help = 'How much of the screen the game takes. Medium and Small leave room beside it for your bag, panels and hotbar. Large makes the game bigger; on small screens panels may then cover its edges.' },
-            { id = 'editLayout', kind = 'button', text = 'Move and size pieces', buttonText = 'Edit layout',
+            { touch = true, id = 'editLayout', kind = 'button', text = 'Move and size pieces', buttonText = 'Edit layout',
                 help = 'Drag pieces, panels too, to move them; - and + size them. Save keeps the changes, Cancel undoes them.' },
-            { id = 'setupUi', kind = 'button', text = 'Place pieces one by one', buttonText = 'UI setup',
+            { touch = true, id = 'setupUi', kind = 'button', text = 'Place pieces one by one', buttonText = 'UI setup',
                 help = 'Places the movement control, hotbar, backpack and chat one at a time, like on your first login.' },
-            { id = 'hotbar', kind = 'button', text = 'Hotbar presets and rows', buttonText = 'Hotbar...',
+            { touch = true, id = 'hotbar', kind = 'button', text = 'Hotbar presets and rows', buttonText = 'Hotbar...',
                 help = 'Number of presets (P button) and the extra rows of 3 above the 3x3 hotbar.' },
-            { id = 'typing', kind = 'toggle', text = 'Typing suggestions',
+            { touch = true, id = 'typing', kind = 'toggle', text = 'Typing suggestions',
                 help = 'Words above the chat line while typing: your spells, what the NPC understands, names and words you used before. Gold ones send at once.' },
-            { id = 'clearWords', kind = 'button', text = 'Forget the words you typed', buttonText = 'Clear',
+            { touch = true, id = 'clearWords', kind = 'button', text = 'Forget the words you typed', buttonText = 'Clear',
                 help = 'Typing suggestions learn the words you use. This forgets them.' },
-            { id = 'resetUi', kind = 'button', text = 'Back to the default layout', buttonText = 'Reset UI',
+            { touch = true, id = 'resetUi', kind = 'button', text = 'Back to the default layout', buttonText = 'Reset UI',
                 help = 'Puts every piece back in its first place and size and unpins all panels. Your hotbar stays.' },
         },
     },
@@ -108,6 +113,12 @@ local SETTINGS = {
 
 local hub
 local currentPage
+local onHubChange -- desktophub.lua: the top menu's button follows the hub
+
+-- The touch layout, or the desktop one (ot-client#211)
+local function isTouch()
+    return g_platform.isMobile()
+end
 local helpBox
 local tasksTab -- the Tasks tab shown now (nil: another page)
 local settingsShown -- Settings is the page shown now
@@ -129,6 +140,9 @@ local function close()
     if hub then
         hub:destroy()
         hub = nil
+        if onHubChange then
+            onHubChange(false)
+        end
     end
 end
 
@@ -138,6 +152,9 @@ local function showHelp(text)
     end
     helpBox = g_ui.createWidget('HubHelp', rootWidget)
     helpBox.box.text:setText(tr(text))
+    if not isTouch() then
+        helpBox.box.hint:setText(tr('Click to close'))
+    end
     helpBox.box:setOn(g_settings.getBoolean(CONTRAST_SETTING))
     helpBox:raise()
     helpBox.onClick = function()
@@ -246,7 +263,9 @@ local function rowAction(row)
 end
 
 local function rowAvailable(row)
-    if row.key then
+    if row.touch and not isTouch() then
+        return false
+    elseif row.key then
         return options() and options().getOption(row.key) ~= nil
     elseif row.id == 'movement' then
         return modules.game_joystick and modules.game_joystick.STYLES ~= nil
@@ -473,10 +492,19 @@ local function addRow(list, row)
 end
 
 -- In Settings, above the tabs' rows: the layout and the rest of the options
+-- (touch: for the touch layout only)
 local SETTINGS_ACTIONS = {
-    { text = 'Hotbar', action = function() close(); openHotbarSettings() end },
-    { text = 'Edit layout', action = function() close(); startEditLayout() end },
-    { text = 'All options', action = function() close(); showTopMenu() end },
+    { text = 'Hotbar', touch = true, action = function() close(); openHotbarSettings() end },
+    { text = 'Edit layout', touch = true, action = function() close(); startEditLayout() end },
+    { text = 'All options', action = function()
+        close()
+        if isTouch() then
+            showTopMenu()
+        elseif options() and options().show then
+            -- (desktop: the classic Options window)
+            options().show()
+        end
+    end },
     { text = 'Report a problem', action = function()
         close()
         if modules.client_report then
@@ -485,10 +513,41 @@ local SETTINGS_ACTIONS = {
     end },
 }
 
+-- A settings tab with a row to show (on desktop, Layout has none)
+local function pageShown(page)
+    for _, row in ipairs(page.rows) do
+        if rowAvailable(row) then
+            return true
+        end
+    end
+    return false
+end
+
+-- The rows a settings tab shows, by id (or key)
+function shownRows(pageId)
+    local list = {}
+    for _, page in ipairs(SETTINGS) do
+        if page.id == pageId then
+            for _, row in ipairs(page.rows) do
+                if rowAvailable(row) then
+                    table.insert(list, row.id or row.key)
+                end
+            end
+        end
+    end
+    return list
+end
+
 -- One settings tab
 showSettings = function(pageId)
     if not hub then
         return
+    end
+    -- (a tab not shown here: the first one)
+    for _, page in ipairs(SETTINGS) do
+        if page.id == pageId and not pageShown(page) then
+            pageId = SETTINGS[1].id
+        end
     end
     tasksTab = nil
     currentPage = pageId
@@ -503,11 +562,13 @@ showSettings = function(pageId)
     panel.tabs:setVisible(true)
     panel.tabs:setHeight(36)
     for _, page in ipairs(SETTINGS) do
-        local tab = g_ui.createWidget('OtTab', panel.tabs)
-        tab:setText(tr(page.text))
-        tab:setChecked(page.id == pageId)
-        tab.onClick = function()
-            showSettings(page.id)
+        if pageShown(page) then
+            local tab = g_ui.createWidget('OtTab', panel.tabs)
+            tab:setText(tr(page.text))
+            tab:setChecked(page.id == pageId)
+            tab.onClick = function()
+                showSettings(page.id)
+            end
         end
     end
     fitHubTabs(panel.tabs)
@@ -518,9 +579,11 @@ showSettings = function(pageId)
     clearFooter()
     local actions = g_ui.createWidget('HubSettingsActions', panel.list)
     for _, entry in ipairs(SETTINGS_ACTIONS) do
-        local button = g_ui.createWidget('OtButton', actions)
-        button:setText(tr(entry.text))
-        button.onClick = entry.action
+        if not entry.touch or isTouch() then
+            local button = g_ui.createWidget('OtButton', actions)
+            button:setText(tr(entry.text))
+            button.onClick = entry.action
+        end
     end
     -- three a row where they fit, else fewer (the longest text decides)
     local columnsWidth = listWidth(panel.list)
@@ -723,6 +786,10 @@ end
 local function fitPanel()
     hub.panel:setSize({ width = math.min(520, rootWidget:getWidth() - 16),
         height = math.max(280, math.min(600, rootWidget:getHeight() - 16)) })
+    if not isTouch() and hub.panel.movingReference then
+        -- (a window moved before, so no longer centred, stays on the screen)
+        hub.panel:bindRectToParent()
+    end
 end
 
 -- After a new screen size on a page with tabs: they share the new width
@@ -740,9 +807,18 @@ end
 -- The hub's front page
 function openHub()
     if not hub then
-        hub = g_ui.createWidget('HubSheet', rootWidget)
-        hub.onClick = close
+        if isTouch() then
+            hub = g_ui.createWidget('HubSheet', rootWidget)
+            hub.onClick = close
+        else
+            -- desktop: a window that can be moved (Escape closes it)
+            hub = g_ui.createWidget('HubWindow', rootWidget)
+            hub.panel.onEscape = close
+        end
         hub.onEscape = close
+        if onHubChange then
+            onHubChange(true, hub)
+        end
         local panel = hub.panel
         panel.close.onClick = close
         panel.contrast.onClick = function()
@@ -781,6 +857,9 @@ function openHub()
     applyContrast()
     hub:raise()
     hub:focus()
+    if not isTouch() then
+        hub.panel:focus()
+    end
     local panel = hub.panel
     tasksTab = nil
     settingsShown = false
@@ -850,4 +929,10 @@ end
 
 function isHubOpen()
     return hub ~= nil
+end
+
+-- Called with true and the hub's widget when the hub opens, false when it
+-- closes
+function setHubChangeCallback(callback)
+    onHubChange = callback
 end
