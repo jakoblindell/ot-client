@@ -19,6 +19,7 @@ fixing its bugs (ot-client#207). The Lua tests next door,
 | `stand-in/clipboard-shortcuts` | Ctrl/Cmd+C/V/X with the browser clipboard, Apple and other keyboards (#146) |
 | `stand-in/typing-once` | hardware and on-screen keyboard type each character once, touch and desktop (#98). Written for #110: every check passes, and #110 does not reproduce in Chromium |
 | `bundle/ui-setup-rotation` | the "Build your UI" offer after the phone turns (#111) |
+| `bundle/splash-border` | blood goes on top of a tile's grass border, not under it (#215) |
 
 ## Turning it on in CI
 
