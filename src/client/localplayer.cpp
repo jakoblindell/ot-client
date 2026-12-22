@@ -239,8 +239,18 @@ void LocalPlayer::terminateWalk()
 
 void LocalPlayer::onPositionChange(const Position& newPos, const Position& oldPos)
 {
-    if (isPreWalking())
-        return;
+    if (isPreWalking()) {
+        // one step on the same floor: the answer to a step already shown (walk)
+        if (newPos.isInRange(oldPos, 1, 1))
+            return;
+
+        // The server put us somewhere else (stairs, a hole, a teleport): the
+        // steps shown ahead do not count any more. Kept, they showed the
+        // character on the stairs' square until a timer dropped them.
+        cancelAdjustInvalidPosEvent();
+        m_preWalks.clear();
+        g_game.resetMapUpdatedAt();
+    }
 
     Creature::onPositionChange(newPos, oldPos);
 
