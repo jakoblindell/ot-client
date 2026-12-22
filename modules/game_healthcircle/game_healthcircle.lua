@@ -113,15 +113,9 @@ function init()
     connect(g_game, {
         onGameStart = setPlayerValues
     })
-    if StatusIconBar and StatusIconBar.init then
-        StatusIconBar.init()
-    end
 end
 
 function terminate()
-    if StatusIconBar and StatusIconBar.terminate then
-        StatusIconBar.terminate()
-    end
     healthCircle:destroy()
     healthCircle = nil
     manaCircle:destroy()
@@ -579,9 +573,6 @@ function whenMapResizeChange()
     end
 
     updateManaShieldDisplay()
-    if StatusIconBar and StatusIconBar.updatePosition then
-        StatusIconBar.updatePosition()
-    end
 end
 
 -------------------------------------------------
