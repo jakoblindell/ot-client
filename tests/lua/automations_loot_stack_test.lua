@@ -7,7 +7,7 @@ local now = 100000
 local handlers = { open = {}, start = {} }
 local sent = {} -- moves the client sent: { item, to, count }
 local messages = {}
-local options = { lootGold = true }
+local options = { openCorpse = true, lootGold = true }
 local weights = { [3031] = 0.10, [3357] = 120.0, [3035] = 0.10 } -- gold coin, plate armor
 local freeCap = 400 -- oz (whole oz, as the client gets it)
 
@@ -231,6 +231,20 @@ modules.client_itemdata.getItem = function() return nil end
 openCorpse(corpse)
 check('without item data: the whole stack, 100 and 17', stacks(bp, 3031) == '17,100' and total(corpse, 3031) == 0)
 modules.client_itemdata.getItem = getItem
+
+
+-- looting needs Open corpse: nothing is taken while it is off, and the
+-- switches are kept for when it is on again
+reset()
+options.lootFilter, options.lootTo = nil, nil
+container(0, 20, { item(3577) })
+options.openCorpse = false
+corpse = container(5, 10, { item(3031, 37) }, true)
+openCorpse(corpse)
+check('Open corpse off: nothing is looted', #sent == 0 and total(corpse, 3031) == 37)
+options.openCorpse = true
+openCorpse(corpse)
+check('Open corpse on again: the gold is looted', total(containers[0], 3031) == 37)
 
 print(fails == 0 and 'ALL PASS' or (fails .. ' FAILED'))
 os.exit(fails == 0 and 0 or 1)
