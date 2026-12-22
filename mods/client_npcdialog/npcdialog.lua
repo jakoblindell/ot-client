@@ -164,6 +164,43 @@ local function setView(name)
     render()
 end
 
+-- The most the server takes in one sentence ("sell 500 torch"), and the most
+-- the shop buys at once
+local MOST_SOLD, MOST_BOUGHT = 500, 100
+
+-- Selling: how many the player carries, and how many of them are in the bags
+-- (the rest is worn; the NPC takes those last). nil: the server does not say.
+local function carried()
+    if tradeTab ~= 'sell' or not selected or not selected.have then
+        return nil
+    end
+    return selected.have, selected.have - (selected.worn or 0)
+end
+
+-- The amount's range for the chosen offer; the amount itself stays when it fits
+local function setupAmount(value)
+    local chosen = window:recursiveGetChildById('chosen')
+    local have, inBags = carried()
+    local most = have and math.min(have, MOST_SOLD) or MOST_BOUGHT
+    local shown = selected.amounts == true and most > 1
+    local scroll = chosen:getChildById('amount')
+    scroll:setMaximum(math.max(1, most))
+    scroll:setValue(math.min(value or scroll:getValue(), math.max(1, most)))
+    for _, id in ipairs({ 'less', 'amount', 'more' }) do
+        chosen:getChildById(id):setVisible(shown)
+    end
+    local all = chosen:getChildById('all')
+    local some = shown and have ~= nil and inBags > 0
+    all:setVisible(some)
+    all:setWidth(some and 90 or 0)
+    chosen:getChildById('more'):setMarginRight(some and 6 or 0)
+    if some then
+        all:setText(inBags > MOST_SOLD and string.format('%s (%d)', tr('Most'), MOST_SOLD) or
+            string.format('%s (%d)', tr('All'), inBags))
+        all.amount = math.min(inBags, MOST_SOLD)
+    end
+end
+
 local function offerAmount()
     local chosen = window:recursiveGetChildById('chosen')
     local scroll = chosen:getChildById('amount')
@@ -198,7 +235,10 @@ local function updateChosen()
     local amount = offerAmount()
     local cost = selected.price * amount
     local total = chosen:getChildById('total')
-    if chosen:getChildById('amount'):isVisible() then
+    local have = carried()
+    if have == 0 then
+        total:setText(tr('You carry none'))
+    elseif chosen:getChildById('amount'):isVisible() then
         total:setText(string.format('%d for %d gold', amount, cost))
     else
         total:setText(string.format('%s: %d gold', tr('Total'), cost))
@@ -226,9 +266,10 @@ local function updateChosen()
     end
     warningLabel:setVisible(weight ~= nil)
     skip:setVisible(weight ~= nil)
-    chosen:setHeight(weight and 112 or 58)
+    chosen:setHeight(48 + (chosen:getChildById('amount'):isVisible() and 46 or 0) + (weight and 54 or 0))
 
     local confirmButton = window:recursiveGetChildById('confirm')
+    confirmButton:setEnabled(have ~= 0)
     confirmButton:setText(askingCapacity and tr('Proceed') or tr('Confirm'))
     window:recursiveGetChildById('back'):setText(askingCapacity and tr('Cancel') or tr('Back'))
     fitWindow()
@@ -284,9 +325,7 @@ local function renderTrade()
         cell.onClick = function()
             askingCapacity = false
             selected = offer
-            local scroll = window:recursiveGetChildById('chosen'):getChildById('amount')
-            scroll:setVisible(offer.amounts == true)
-            scroll:setValue(1)
+            setupAmount(1)
             render()
         end
     end
@@ -367,7 +406,7 @@ render = function()
     confirmButton:setText(askingCapacity and tr('Proceed') or tr('Confirm'))
     window:recursiveGetChildById('back'):setText(askingCapacity and tr('Cancel') or tr('Back'))
     confirmButton:setVisible(view ~= 'talk')
-    confirmButton:setEnabled(selected ~= nil)
+    confirmButton:setEnabled(selected ~= nil and carried() ~= 0)
     window:recursiveGetChildById('back'):setVisible(view ~= 'talk')
     window:recursiveGetChildById('actions'):setVisible(view ~= 'talk')
     fitWindow()
@@ -413,6 +452,9 @@ local function onDialog(protocol, opcode, data)
             end
         end
         selected = still
+        if selected and view == 'trade' then
+            setupAmount()
+        end
     end
     render()
     applyContrast()
@@ -467,7 +509,16 @@ function init()
     local trade = window:recursiveGetChildById('trade')
     trade:recursiveGetChildById('buyTab').onClick = function() tradeTab = 'buy'; selected = nil; render() end
     trade:recursiveGetChildById('sellTab').onClick = function() tradeTab = 'sell'; selected = nil; render() end
-    trade:recursiveGetChildById('amount').onValueChange = function() askingCapacity = false; updateChosen() end
+    local amount = trade:recursiveGetChildById('amount')
+    amount.onValueChange = function() askingCapacity = false; updateChosen() end
+    -- (its own arrows repeat while held, which skips numbers: - and + instead)
+    for _, id in ipairs({ 'decrementButton', 'incrementButton' }) do
+        amount:getChildById(id):setWidth(0)
+        amount:getChildById(id):hide()
+    end
+    trade:recursiveGetChildById('less').onClick = function() amount:setValue(amount:getValue() - 1) end
+    trade:recursiveGetChildById('more').onClick = function() amount:setValue(amount:getValue() + 1) end
+    trade:recursiveGetChildById('all').onClick = function(all) amount:setValue(all.amount) end
     trade:recursiveGetChildById('skipCapacity').onCheckChange = function(widget, checked)
         g_settings.set(SKIP_CAPACITY_SETTING, checked)
     end

@@ -240,7 +240,7 @@ NpcDialogWindow < UIWindow
 
       Panel
         id: chosen
-        height: 58
+        height: 48
         visible: false
 
         Item
@@ -267,45 +267,67 @@ NpcDialogWindow < UIWindow
           margin-top: 2
           color: $ot-text-muted
 
+        Label
+          id: total
+          anchors.top: each.bottom
+          anchors.left: name.left
+          anchors.right: parent.right
+          margin-top: 2
+          font: $ot-font-label
+          color: $ot-gold
+
+        // How many: - and + change it by one a press, the bar goes up to what
+        // the player carries, All (selling) sets it to what is in the bags
+        OtIconButton
+          id: less
+          anchors.top: total.bottom
+          anchors.left: parent.left
+          margin-top: 6
+          !text: '-'
+
         HorizontalScrollBar
           id: amount
-          anchors.bottom: parent.bottom
-          anchors.left: parent.left
-          anchors.right: total.left
-          margin-right: 8
+          anchors.left: less.right
+          anchors.right: more.left
+          anchors.verticalCenter: less.verticalCenter
+          margin-left: 6
+          margin-right: 6
           minimum: 1
           maximum: 100
           step: 1
 
-        Label
-          id: warning
-          anchors.top: each.bottom
-          anchors.left: parent.left
+        OtIconButton
+          id: more
+          anchors.top: less.top
+          anchors.right: all.left
+          margin-right: 6
+          !text: '+'
+
+        OtButton
+          id: all
+          anchors.top: less.top
           anchors.right: parent.right
-          margin-top: 6
-          text-wrap: true
-          height: 28
-          color: $ot-negative
-          visible: false
+          width: 90
 
         CheckBox
           id: skipCapacity
-          anchors.top: warning.bottom
+          anchors.bottom: parent.bottom
           anchors.left: parent.left
           anchors.right: parent.right
-          margin-top: 4
           height: 16
           !text: tr('Always buy, do not ask about capacity')
           visible: false
 
         Label
-          id: total
-          anchors.bottom: parent.bottom
+          id: warning
+          anchors.bottom: skipCapacity.top
+          anchors.left: parent.left
           anchors.right: parent.right
-          width: 110
-          text-align: right
-          font: $ot-font-label
-          color: $ot-gold
+          margin-bottom: 4
+          text-wrap: true
+          height: 28
+          color: $ot-negative
+          visible: false
 
     // Travel: the destinations and their prices
     Panel
