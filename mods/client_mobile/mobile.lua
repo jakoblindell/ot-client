@@ -181,9 +181,9 @@ local EQUIPMENT_ROWS = {
 }
 local EQUIPMENT_MODES = { 'attack', 'balanced', 'defense', 'standPosture', 'followPosture', 'pvp' }
 -- what the side panel shows besides: the size toggle, blessings, purse,
--- the newer servers' PvP modes, stop and the condition icons
+-- the newer servers' PvP modes and stop
 local EQUIPMENT_HIDDEN = { 'changeSize', 'blessings', 'purseButton', 'expert', 'whiteHandBox', 'redFistBox',
-    'whiteDoveBox', 'yellowHandBox', 'stop', 'icons' }
+    'whiteDoveBox', 'yellowHandBox', 'stop' }
 local EQUIPMENT_ICONS = {
     attack = 'fightOffensive', balanced = 'fightBalanced', defense = 'fightDefensive',
     standPosture = 'stand', followPosture = 'chase', pvp = 'secure',
@@ -260,6 +260,13 @@ local function compactEquipment()
         end
     end
     y = y + EQUIPMENT_LINE + 3
+    -- the status symbols (hungry, poisoned, in a fight, ...)
+    local symbols = slots:getChildById('icons')
+    if symbols then
+        place(symbols, x0, y)
+        symbols:setSize({ width = width, height = EQUIPMENT_LINE })
+        y = y + EQUIPMENT_LINE + 3
+    end
     -- the fight mode, chase and secure buttons in the icon set (#28): white,
     -- gold for the one chosen (the inventory disables the chosen mode; the
     -- secure button is checked when on)
