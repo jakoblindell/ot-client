@@ -1331,7 +1331,8 @@ function addTabText(text, speaktype, tab, creatureName)
 
     label.onMouseRelease = function(self, mousePos, mouseButton)
         if mouseButton == MouseRightButton then
-            processMessageMenu(mousePos, mouseButton, creatureName, text, self, tab)
+            -- (the text as shown: text can hold colour codes, "{3 gold coins, #c8c8c8}")
+            processMessageMenu(mousePos, mouseButton, creatureName, self:getText(), self, tab)
         end
     end
     label.onMousePress = function(self, mousePos, button)

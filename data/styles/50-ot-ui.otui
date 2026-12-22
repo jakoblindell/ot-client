@@ -133,10 +133,12 @@ OtHint < Label
   text-auto-resize: true
 
 // Text over the game view (on-screen messages): a see-through dark box with
-// a little padding. The text keeps its own colour and outline; the module
+// rounded corners and a little padding. The text keeps its own colour and outline; the module
 // sizes the box to the text (game_textmessage)
 OtTextBackdrop < UIWidget
-  background-color: $ot-text-backdrop
+  image-source: /images/ui/ot/rounded
+  image-border: 5
+  image-color: $ot-text-backdrop
   padding: 2 6
   phantom: true
   focusable: false

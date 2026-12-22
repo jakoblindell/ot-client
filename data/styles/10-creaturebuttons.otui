@@ -72,13 +72,13 @@ CreatureButton < UICreatureButton
 
   LifeProgressBar
     id: lifeBar
-    height: 11
+    height: 14
     anchors.left: spacer.right
     anchors.right: parent.right
     anchors.top: label.bottom
     margin-top: 0
     margin-right: 2
-    font: cipsoftFont
-    text-offset: 0 1
+    font: verdana-11px-rounded
+    text-offset: 0 -1
     color: #ffffff
     phantom: true
