@@ -19,9 +19,11 @@ HuntRow < UIWidget
     color: $ot-text
     text-auto-resize: true
 
-HuntSmallButton < OtButton
+// The panel's Pause, Reset and Report: the client's stone button, as the
+// minimap's and the side panel's
+HuntSmallButton < Button
   height: 24
-  font: $ot-font-text
+  focusable: false
 
 // The full report
 HuntReport < OtBackdrop

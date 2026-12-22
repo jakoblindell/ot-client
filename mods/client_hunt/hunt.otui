@@ -48,10 +48,8 @@ MiniWindow
         id: reset
         !text: tr('Reset')
 
-      OtButtonPrimary
+      HuntSmallButton
         id: report
-        height: 24
-        font: $ot-font-text
         !text: tr('Report')
 
     Label
