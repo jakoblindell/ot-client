@@ -1115,7 +1115,8 @@ local function showTab(id)
     end
 end
 
-function open(tab)
+-- onBack: opened from the Hub, "< Hub" goes back there
+function open(tab, onBack)
     close()
     sheet = g_ui.createWidget('AutomationsSheet', rootWidget)
     local panel = sheet.panel
@@ -1125,6 +1126,14 @@ function open(tab)
     sheet.onEscape = close
     panel.close.onClick = close
     panel.help.onClick = function() showHelp(HELP) end
+    if type(onBack) == 'function' then
+        panel.back:setVisible(true)
+        panel.back.onClick = function()
+            close()
+            onBack()
+        end
+        panel.help:setMarginLeft(panel.back:getWidth() + 6)
+    end
     for _, entry in ipairs({ { 'general', 'General' }, { 'loot', 'Loot list' } }) do
         local button = g_ui.createWidget('OtTab', panel.tabs)
         button:setId(entry[1])
