@@ -18,6 +18,7 @@ fixing its bugs (ot-client#207). The Lua tests next door,
 | `stand-in/altgr` | AltGr characters (@ { € \\) are typed on Windows (#204) |
 | `stand-in/clipboard-shortcuts` | Ctrl/Cmd+C/V/X with the browser clipboard, Apple and other keyboards (#146) |
 | `stand-in/typing-once` | hardware and on-screen keyboard type each character once, touch and desktop (#98). Written for #110: every check passes, and #110 does not reproduce in Chromium |
+| `bundle/numpad-enter` | the numeric keypad's Enter works as Enter (#236) |
 | `bundle/ui-setup-rotation` | the "Build your UI" offer after the phone turns (#111) |
 | `bundle/text-marker` | the marker stays at the end while typing å, ä, ö (#229) |
 | `bundle/splash-border` | blood goes on top of a tile's grass border, not under it (#215) |
