@@ -3,7 +3,8 @@
 // switches, one "?" for all of them, and where loot goes. Loot list: the
 // items to take from corpses, each with its own container.
 
-// One switch: the box and its name; a tap anywhere on it toggles
+// One switch: the box and its name; a tap anywhere on it toggles. Disabled:
+// it needs another one that is off
 AutomationToggle < UIWidget
   height: 40
   phantom: false
@@ -20,6 +21,8 @@ AutomationToggle < UIWidget
     anchors.verticalCenter: parent.verticalCenter
     margin-left: 2
     phantom: true
+    $disabled:
+      color: $ot-text-disabled
 
 // An item on the loot list: picture, name, its container (tap to change)
 // and remove
@@ -136,6 +139,14 @@ AutomationsSheet < OtBackdrop
       anchors.bottom: parent.bottom
       margin-top: 6
       visible: false
+
+      // shown while Open corpse is off
+      OtHint
+        id: needsOpen
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        !text: tr('Looting needs Open corpse (General).')
 
       // the filter in use: a drop-down (LootChooser)
       OtButton

@@ -31,11 +31,12 @@ end
 -- items.srv; 7.x item files give the client no such flag)
 local AMMO = { [3446] = true, [3447] = true, [3448] = true, [3449] = true, [3450] = true, [6528] = true }
 
+-- needs: works only while that one is on (kept as chosen, shown greyed out)
 local AUTOMATIONS = {
     { id = 'openCorpse', text = 'Open corpse' },
-    { id = 'lootGold', text = 'Loot gold' },
-    { id = 'lootFood', text = 'Loot food' },
-    { id = 'changeGold', text = 'Change gold' },
+    { id = 'lootGold', text = 'Loot gold', needs = 'openCorpse' },
+    { id = 'lootFood', text = 'Loot food', needs = 'openCorpse' },
+    { id = 'changeGold', text = 'Change gold', needs = 'openCorpse' },
     { id = 'eatFood', text = 'Eat food' },
     { id = 'refillAmmo', text = 'Refill ammo' },
     { id = 'stakeSkin', text = 'Stake/skin' },
@@ -91,8 +92,13 @@ local function saveOptions()
     end
 end
 
+local needs = {}
+for _, automation in ipairs(AUTOMATIONS) do
+    needs[automation.id] = automation.needs
+end
+
 function isOn(id)
-    return options[id] == true
+    return options[id] == true and (not needs[id] or options[needs[id]] == true)
 end
 
 -- Loot filters: named loot lists kept for every character on this device
@@ -356,9 +362,10 @@ end
 
 -- The loot list ---------------------------------------------------------------
 
+-- (looting needs Open corpse, like the switches above)
 local function lootListActive()
     local list = activeList()
-    return list ~= nil and next(list) ~= nil
+    return isOn('openCorpse') and list ~= nil and next(list) ~= nil
 end
 
 function isListed(id)
@@ -737,12 +744,12 @@ local HELP = 'Open corpse: a corpse of a monster you or your party killed opens 
     'Stake/skin: with an obsidian knife or blessed stake in your bags, a minotaur, lizard, dragon, behemoth, bone beast, vampire or demon corpse of a kill by you or your party is skinned or staked when you stand next to it. When you cannot carry the skin, the corpse is opened instead; skinning is tried again once you have more free capacity or room in your bags.\n' ..
     'Auto-turn: a strike, wave or beam (hotbar or typed) first turns you to your target.\n' ..
     'Mana sound: a chime when your mana is full (on a touch screen, Volume in the Settings sets how loud).\n' ..
-    'Loot gold / food: coins or food from a corpse you open go to your loot container, onto a stack of the same kind when there is one.\n' ..
+    'Loot gold / food: needs Open corpse. Coins or food from a corpse go to your loot container, onto a stack of the same kind when there is one.\n' ..
     'Change gold: when looting makes a stack of 100 gold or platinum coins, it becomes the next coin. Coins you carry or change yourself are never touched.\n' ..
     'Eat food: eats after you log in and every two minutes.\n' ..
     'Refill ammo: arrows or bolts from your bags fill an empty ammo slot.\n' ..
-    'Loot list: loot filters, each a list of items to take from corpses you open, into their own container or the one in Put loot in. Filters are kept for every character on this device; each character uses one. Copy code and Import move a filter to another device.\n' ..
-    'They work at a player\'s speed, only on what you open yourself. Saved for this character.'
+    'Loot list: needs Open corpse. Loot filters, each a list of items to take from corpses, into their own container or the one in Put loot in. Filters are kept for every character on this device; each character uses one. Copy code and Import move a filter to another device.\n' ..
+    'They work at a player\'s speed. Saved for this character.'
 
 -- The containers loot can go to: Backpack (nil) and the ones you named
 local function lootChoices(current)
@@ -1089,6 +1096,9 @@ local function renderActions()
 end
 
 renderLootPage = function()
+    local page = sheet.panel.lootPage
+    page.needsOpen:setVisible(not isOn('openCorpse'))
+    page.filter:setMarginTop(isOn('openCorpse') and 0 or 22)
     renderActions()
     renderLootList()
 end
@@ -1126,18 +1136,31 @@ function open(tab)
     -- as many columns as fit (4 on a tablet or desktop, 3 on a phone)
     local columns = math.max(2, math.min(4, math.floor((width - 24) / 140)))
     toggles:getLayout():setCellSize({ width = math.floor((width - 24 - 2 * (columns - 1)) / columns), height = 40 })
+    -- the ones that need another one are greyed out while that one is off
+    local function updateNeeds()
+        for _, automation in ipairs(AUTOMATIONS) do
+            if automation.needs then
+                toggles:getChildById(automation.id):setEnabled(isOn(automation.needs))
+            end
+        end
+        panel.general.lootToLabel:setText(isOn('openCorpse') and tr('Put loot in') or
+            tr('Put loot in (looting needs Open corpse)'))
+    end
     for _, automation in ipairs(AUTOMATIONS) do
         local toggle = g_ui.createWidget('AutomationToggle', toggles)
+        toggle:setId(automation.id)
         toggle.text:setText(tr(automation.text))
-        toggle.check:setChecked(isOn(automation.id))
+        toggle.check:setChecked(options[automation.id] == true)
         toggle.check.onCheckChange = function(widget, checked)
             options[automation.id] = checked
             saveOptions()
+            updateNeeds()
         end
         toggle.onClick = function()
             toggle.check:setChecked(not toggle.check:isChecked())
         end
     end
+    updateNeeds()
     renderLootTo()
     -- as tall as the switches need, and room for a list
     local rows = math.ceil(#AUTOMATIONS / columns)
