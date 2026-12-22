@@ -5,6 +5,7 @@ local lastTurn = 0
 local nextWalkDir = nil
 local lastCancelWalkTime = 0
 local walkKeyDownTime = {}
+local newKeyPress = false -- a walk key went down and has not walked yet
 -- The shortest time between two turns (a held Ctrl+arrow waits
 -- walkCtrlTurnDelay instead)
 local TURN_DELAY_DEFAULT = 50
@@ -75,6 +76,46 @@ local function canChangeFloor(pos, deltaZ)
     return fromTile and fromTile:hasElevation(3) and toTile:isWalkable()
 end
 
+-- The server is walking the character (a click on the ground or the map, a
+-- follow, a chase) and a key gives a new direction. The step is sent at once:
+-- it replaces the server's path, and starts when the current step is done.
+local newStep -- { dir, untilAt }: sent, the server has not taken it yet
+local walkingNewStep = false -- the character is on that step now
+
+local function replacePath(player, dir)
+    if g_game.isFollowing() then
+        g_game.cancelFollow()
+    end
+    player:stopAutoWalk()
+    nextWalkDir = nil
+    modules.game_interface.lastManualWalk = g_clock.millis()
+
+    local toPos = Position.translatedToDirection(player:getPosition(), dir)
+    local toTile = g_map.getTile(toPos)
+    if (not toTile or not toTile:isWalkable()) and not canChangeFloor(toPos, 1) and not canChangeFloor(toPos, -1) then
+        -- (into a wall: the old path still ends)
+        g_game.stop()
+    else
+        g_game.walk(dir)
+    end
+    newStep = { dir = dir, untilAt = g_clock.millis() + player:getStepDuration() + math.max(g_game.getPing(), 0) + 200 }
+end
+
+-- Walking somewhere by itself: a click on the ground or the map, or a follow
+local function hasPath()
+    local player = g_game.getLocalPlayer()
+    return g_game.isFollowing() or (player ~= nil and player:isAutoWalking())
+end
+
+local function onPositionChange(player, newPos, oldPos)
+    walkingNewStep = false
+    if newStep and newPos and oldPos and
+        Position.equals(Position.translatedToDirection(oldPos, newStep.dir), newPos) then
+        newStep = nil
+        walkingNewStep = true
+    end
+end
+
 --- Makes the player walk in the given direction.
 local function walk(dir)
     local player = g_game.getLocalPlayer()
@@ -82,22 +123,21 @@ local function walk(dir)
         return
     end
 
-    if player:isWalkLocked() then
-        nextWalkDir = nil
+    if newStep and g_clock.millis() > newStep.untilAt then
+        newStep = nil
+    end
+    if newStep and newStep.dir == dir then
+        -- a held key: its first step is on its way
         return
     end
 
-    if g_game.isFollowing() then
-        g_game.cancelFollow()
+    if g_game.isFollowing() or player:isAutoWalking() or (player:isServerWalking() and not walkingNewStep) then
+        replacePath(player, dir)
+        return true
     end
 
-    local isAutoWalking = player:isAutoWalking()
-    if isAutoWalking or player:isServerWalking() then
-        g_game.stop()
-        if isAutoWalking then
-            player:stopAutoWalk()
-        end
-        player:lockWalk(player:getStepDuration() + 50)
+    if player:isWalkLocked() then
+        nextWalkDir = nil
         return
     end
 
@@ -126,13 +166,18 @@ local function walk(dir)
 end
 
 --- Adds a walk event with an optional delay.
-local function addWalkEvent(dir, delay)
+--- endsPath: whether it may end a click-walk or a follow (default yes)
+local function addWalkEvent(dir, delay, endsPath)
     if g_clock.millis() - lastCancelWalkTime > 20 then
         cancelWalkEvent()
         lastCancelWalkTime = g_clock.millis()
     end
 
     local action = function()
+        if endsPath == false and hasPath() then
+            -- clicked or followed after the key was pressed: the newer one wins
+            return
+        end
         if g_keyboard.getModifiers() == KeyboardNoModifier then
             walk(smartWalkDir or dir)
         end
@@ -233,7 +278,10 @@ end
 local function onWalkFinish(player)
     -- Start the queued step right away: waiting (50 ms, or until the next
     -- key repeat) left the character standing still between tiles
-    if nextWalkDir then
+    if nextWalkDir and hasPath() then
+        -- (clicked or followed since)
+        nextWalkDir = nil
+    elseif nextWalkDir then
         walk(nextWalkDir)
     end
 end
@@ -243,6 +291,7 @@ end
 
 --- Handles cancellation of a walking event.
 local function onCancelWalk(player)
+    newStep = nil
     player:lockWalk(50)
 end
 
@@ -307,6 +356,7 @@ function WalkController:onGameStart()
     self:registerEvents(LocalPlayer, {
         onCancelWalk = onCancelWalk,
         onWalkFinish = onWalkFinish,
+        onPositionChange = onPositionChange,
         onAutoWalk = onAutoWalk
     })
 
@@ -326,6 +376,7 @@ end
 --- Cleans up resources when the game ends.
 function WalkController:onGameEnd()
     stopSmartWalk()
+    newStep, walkingNewStep = nil, false
     controllerHeldSince = nil
 end
 
@@ -336,6 +387,7 @@ function bindWalkKey(key, dir)
     g_keyboard.bindKeyDown(key, function()
         g_keyboard.setKeyDelay(key, 1)
         walkKeyDownTime[key] = g_clock.millis()
+        newKeyPress = true
         changeWalkDir(dir)
     end, gameRootPanel, true)
 
@@ -352,7 +404,13 @@ function bindWalkKey(key, dir)
         end
     end, gameRootPanel, true)
 
-    g_keyboard.bindKeyPress(key, function() smartWalk(dir) end, gameRootPanel)
+    -- (a press ends the click-walk or follow it interrupts; the repeats of a
+    -- key held since before the click do not)
+    g_keyboard.bindKeyPress(key, function()
+        local endsPath = newKeyPress and hasPath()
+        newKeyPress = false
+        addWalkEvent(dir, nil, endsPath)
+    end, gameRootPanel)
 end
 
 function bindTurnKey(key, dir)
