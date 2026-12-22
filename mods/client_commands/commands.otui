@@ -40,6 +40,22 @@ CommandRow < UIButton
     color: $ot-text
     phantom: true
 
+// A value the command can take (/town: a town), under its row
+CommandValueRow < UIButton
+  height: 28
+  font: $ot-font-label
+  color: $ot-text
+  text-align: left
+  text-offset: 16 0
+  focusable: false
+  border-width-bottom: 1
+  border-color-bottom: $ot-line
+  $on:
+    color: $ot-gold
+    background-color: #e0b84c30
+    border-width: 2
+    border-color: $ot-gold
+
 CommandList < OtPanel
   width: 460
   padding: 6
