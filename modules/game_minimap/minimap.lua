@@ -40,6 +40,51 @@ local function onPositionChange()
     refreshVirtualFloors()
 end
 
+-- The whole map without exploring it (ot-server#173). The client asks at
+-- login; the server answers those who may see it with where to download it
+-- (through client_tasks). It is shown for this login only: what the character
+-- explored stays in minimap.otmm as it was.
+local WORLD_MAP_OPCODE = 106
+local WORLD_MAP_FILE = '/worldmap.otmm'
+local WORLD_MAP_TIMEOUT = 60 -- seconds
+local worldMapShown = false
+local login = 0
+
+local function requestWorldMap()
+    local protocol = g_game.getProtocolGame()
+    if protocol then
+        protocol:sendExtendedOpcode(WORLD_MAP_OPCODE, 'worldMap')
+    end
+end
+
+function onWorldMap(answer)
+    if not otmm or type(answer.url) ~= 'string' or not HTTP then
+        return
+    end
+    -- the website: the page's own (browser), or Services.website
+    local base = ''
+    if not (g_platform.isBrowser and g_platform.isBrowser()) then
+        local website = Services and Services.website
+        if not website then
+            return
+        end
+        base = website:gsub('/$', '')
+    end
+    local asked = login
+    HTTP.get(base .. answer.url, function(map, err)
+        if err or not map or asked ~= login or not g_game.isOnline() then
+            return
+        end
+        if g_resources.writeFileContents(WORLD_MAP_FILE, map) then
+            -- (kept from here on: a map loaded halfway is not saved either)
+            worldMapShown = true
+            g_minimap.saveOtmm('/minimap.otmm')
+            g_minimap.loadOtmm(WORLD_MAP_FILE)
+            g_resources.deleteFile(WORLD_MAP_FILE)
+        end
+    end, WORLD_MAP_TIMEOUT)
+end
+
 mapController = Controller:new()
 mapController:setUI('minimap', modules.game_interface.getMainRightPanel())
 
@@ -131,11 +176,23 @@ function mapController:onGameStart()
     end
 
     self.ui.minimapBorder.minimap:load()
+
+    login = login + 1
+    worldMapShown = false
+    requestWorldMap()
 end
 
 function mapController:onGameEnd()
+    -- (out of the full-screen view: the map is back in its panel)
+    if fullscreenWidget then
+        fullscreen()
+    end
+
     -- Save Map
-    if otmm then
+    login = login + 1
+    if worldMapShown then
+        worldMapShown = false -- (not what was explored)
+    elseif otmm then
         g_minimap.saveOtmm('/minimap.otmm')
     else
         g_map.saveOtcm('/minimap_' .. g_game.getClientVersion() .. '.otcm')
