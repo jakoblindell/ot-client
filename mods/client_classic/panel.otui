@@ -1,25 +1,8 @@
-// The right panel's text buttons (Stop, Options, Logout, Skills, Battle,
-// VIP, More..): dark with a light edge, in the mini windows' title font
-ClassicPanelButton < UIButton
-  font: verdana-11px-monochrome
-  color: #ffffffe7
-  text-offset: 0 1
-  background-color: #161616
-  border-width: 1
-  border-color: #5e5e5e
+// The right panel's text buttons (Stop, Hub, Options, Logout, Skills, Battle,
+// VIP, More..): the client's stone button, as the minimap's above them; gold
+// text and pressed in while their window is open
+ClassicPanelButton < Button
   focusable: false
 
-  $hover !disabled:
-    background-color: #262626
-    border-color: #9a9a9a
-
-  $pressed:
-    background-color: #050505
-    text-offset: 1 2
-
   $on:
-    color: #f0d070
-    border-color: #8a7a40
-
-  $disabled:
-    color: #f2f2f288
+    color: $ot-gold
