@@ -1,0 +1,9 @@
+Module
+  name: zz_test_text_marker
+  description: test driver for tests/browser/bundle/text-marker.test.js (added to a copy of the bundle by the test; never shipped)
+  author: ot-client tests
+  sandboxed: true
+  scripts: [ driver ]
+  autoload: true
+  autoload-priority: 9999
+  @onLoad: init()

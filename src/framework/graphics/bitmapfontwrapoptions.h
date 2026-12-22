@@ -63,8 +63,7 @@ enum class HyphenationMode { None, Manual, Auto };
  * - No-break space (U+00A0) never breaks.
  * - Soft hyphen (U+00AD) is an *invisible* suggestion; if a line breaks there, a visible '-'
  *   is emitted when @ref hyphenationMode permits (Manual/Auto).
- * - Zero-width space (U+200B) provides a break opportunity *without* a visible hyphen.
- * - Word Joiner (U+2060) prevents a break around it.
+ * - The text is Latin-1, one byte per character, as everywhere in the client.
  * - Real hyphens '-' are treated as natural break opportunities; no extra '-' is added.
  * - When a token overflows and no prior break opportunity exists, the decision to cut inside
  *   a word is controlled by @ref wordBreakMode and @ref overflowWrapMode.
@@ -101,27 +100,6 @@ struct WrapOptions
      * Default: true.
      */
     bool allowSoftHyphen = true;
-
-    /**
-     * @brief Respect zero-width break opportunities (U+200B and HTML <wbr>).
-     *        If true, these positions are considered valid break points without adding a visible hyphen.
-     * Default: true.
-     */
-    bool allowZeroWidthBreak = true;
-
-    /**
-     * @brief Respect Word Joiner (U+2060). If true, do not break at its position.
-     * Default: true.
-     */
-    bool allowWordJoiner = true;
-
-    /**
-     * @brief Keep CJK ideographs together (approximation of line-break: keep-all).
-     *        When true, the wrapper avoids breaking between contiguous CJK code points
-     *        unless forced by @ref overflowWrapMode == Anywhere.
-     * Default: false.
-     */
-    bool keepCJKWordsTogether = false;
 
     /**
      * @brief Optional IETF language tag (e.g., "en", "pt-BR"). Reserved for future

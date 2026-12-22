@@ -424,19 +424,6 @@ namespace {
     bool _isAscii(uint8_t c) { return c < 0x80; }
     bool _isSpace(uint8_t c) { return c == ' ' || c == '\t'; }
     bool _isHyphen(uint8_t c) { return c == '-'; }
-    bool _utf8(const char* s, const char* e, uint32_t& cp, int& len) {
-        if (s >= e)
-            return false;
-        unsigned char c0 = (unsigned char)s[0];
-        if (c0 < 0x80) { cp = c0; len = 1; return true; }
-        if ((c0 & 0xE0) == 0xC0 && s + 1 <= e) { cp = ((c0 & 0x1F) << 6) | ((unsigned char)s[1] & 0x3F); len = 2; return true; }
-        if ((c0 & 0xF0) == 0xE0 && s + 2 <= e) { cp = ((c0 & 0x0F) << 12) | (((unsigned char)s[1] & 0x3F) << 6) | ((unsigned char)s[2] & 0x3F); len = 3; return true; }
-        if ((c0 & 0xF8) == 0xF0 && s + 3 <= e) { cp = ((c0 & 0x07) << 18) | (((unsigned char)s[1] & 0x3F) << 12) | (((unsigned char)s[2] & 0x3F) << 6) | ((unsigned char)s[3] & 0x3F); len = 4; return true; }
-        cp = c0; len = 1; return true;
-    }
-    bool _isCJK(uint32_t cp) {
-        return (cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x3040 && cp <= 0x309F) || (cp >= 0x30A0 && cp <= 0x30FF) || (cp >= 0xAC00 && cp <= 0xD7AF);
-    }
 }
 
 std::string BitmapFont::wrapText(std::string_view text, int maxWidth, const WrapOptions& options, std::vector<std::pair<int, Color>>* colors)
@@ -456,9 +443,6 @@ std::string BitmapFont::wrapText(std::string_view text, int maxWidth, const Wrap
     auto pushChar = [&](char ch) {
         out.push_back(ch);
     };
-    auto pushSlice = [&](const char* s, int n) {
-        out.append(s, s + n);
-    };
     auto newline = [&]() {
         out.push_back('\n');
         if (colors) updateColors(colors, (int)out.size() - 1, 1);
@@ -467,10 +451,6 @@ std::string BitmapFont::wrapText(std::string_view text, int maxWidth, const Wrap
     auto glyphWidth = [&](uint8_t ch)->int {
         const int adv = m_glyphsAdvance[ch];
         return (adv > 0 ? adv : m_glyphsSize[ch].width()) + sx;
-    };
-    auto measure = [&](const char* s, int len, uint32_t cp)->int {
-        if (len == 1 && cp < 256) return glyphWidth((uint8_t)cp);
-        return calculateTextRectSize(std::string_view(s, len)).width();
     };
     auto markBreak = [&](bool hy, int hyc) {
         lastBreakOut = (int)out.size(); lastBreakLineW = lineW; lastBreakHy = hy; lastBreakHyCount = hyc;
@@ -499,28 +479,23 @@ std::string BitmapFont::wrapText(std::string_view text, int maxWidth, const Wrap
     while (cur < end) {
         if (*cur == '\n') { pushChar('\n'); lineW = 0; lastBreakOut = -1; lastBreakLineW = 0; lastBreakHy = false; lastBreakHyCount = 0; ++cur; continue; }
 
-        uint32_t cp; int len; _utf8(cur, end, cp, len);
+        // One byte is one character (Latin-1), as the fonts draw it. Read as
+        // UTF-8, an accented letter took the bytes after it along, past the
+        // text's end too.
+        const auto cp = static_cast<uint8_t>(*cur);
 
         if (cp == 0x00A0 && options.allowNoBreakSpace) {
-            int w = measure(cur, len, cp);
+            int w = glyphWidth(cp);
             if (lineW + w > maxW) { commitBreak(true); }
-            pushSlice(cur, len); lineW += w; cur += len; continue;
+            pushChar(*cur); lineW += w; ++cur; continue;
         }
-
-        if (cp == 0x2060 && options.allowWordJoiner) {
-            int w = measure(cur, len, cp);
-            if (lineW + w > maxW) { commitBreak(true); }
-            pushSlice(cur, len); lineW += w; cur += len; continue;
-        }
-
-        if (cp == 0x200B && options.allowZeroWidthBreak) { markBreak(false, 0); cur += len; continue; }
 
         if (cp == 0x00AD && options.allowSoftHyphen) {
             bool show = (options.hyphenationMode == HyphenationMode::Manual || options.hyphenationMode == HyphenationMode::Auto);
-            markBreak(show, show ? 1 : 0); cur += len; continue;
+            markBreak(show, show ? 1 : 0); ++cur; continue;
         }
 
-        if (len == 1 && _isAscii((uint8_t)*cur)) {
+        if (_isAscii(cp)) {
             unsigned char ch = (unsigned char)*cur;
             if (_isSpace(ch)) {
                 const int w = glyphWidth(' ');
@@ -553,14 +528,14 @@ std::string BitmapFont::wrapText(std::string_view text, int maxWidth, const Wrap
             pushChar((char)ch); lineW += w; ++cur; continue;
         }
 
-        int w = measure(cur, len, cp);
+        int w = glyphWidth(cp);
         if (lineW + w > maxW) {
-            bool anywhere = (options.overflowWrapMode == OverflowWrapMode::Anywhere) || (options.wordBreakMode == WordBreakMode::BreakAll) || (!options.keepCJKWordsTogether && _isCJK(cp));
+            bool anywhere = (options.overflowWrapMode == OverflowWrapMode::Anywhere) || (options.wordBreakMode == WordBreakMode::BreakAll);
             if (lastBreakOut >= 0) commitBreak(false);
             else if (options.overflowWrapMode == OverflowWrapMode::BreakWord || anywhere) commitBreak(true);
             else newline();
         }
-        pushSlice(cur, len); lineW += w; cur += len;
+        pushChar(*cur); lineW += w; ++cur;
     }
 
     return out;
