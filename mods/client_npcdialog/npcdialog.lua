@@ -71,15 +71,54 @@ local function coloredAnswer(text, keywords)
     return out
 end
 
+-- The shop's offers: three rows in view; fewer on a low screen (a phone held
+-- sideways), so Confirm stays on it. More offers scroll. With no room for a
+-- row's items (the capacity warning is long), the chosen offer alone.
+local OFFERS_HEIGHT, OFFERS_LEAST = 174, 40
+-- the spacing of the layouts in npcdialog.otui
+local CONTENT_SPACING, TRADE_SPACING = 10, 6
+
+-- The height of a panel's visible children in a column. known: heights of
+-- children (by id) that the layout has not set yet (it does so an event later).
+local function columnHeight(panel, spacing, known)
+    local height = -spacing
+    for _, child in ipairs(panel:getChildren()) do
+        if child:isVisible() then
+            height = height + (known[child:getId()] or child:getHeight()) + child:getMarginTop() + child:getMarginBottom() + spacing
+        end
+    end
+    return math.max(0, height)
+end
+
 local function fitWindow()
     addEvent(function()
-        if window then
-            local content = window:getChildById('content')
-            -- children may have changed size since the last layout pass
-            window:recursiveGetChildById('trade'):getLayout():update()
-            content:getLayout():update()
-            window:setHeight(content:getHeight() + window:getPaddingTop() + window:getPaddingBottom() + 4)
+        if not window then
+            return
         end
+        local content = window:getChildById('content')
+        local trade = window:recursiveGetChildById('trade')
+        local answerBox = window:recursiveGetChildById('answerBox')
+        local function heightWith(offers)
+            trade:getChildById('offers'):setVisible(offers >= OFFERS_LEAST)
+            trade:getChildById('offers'):setHeight(offers)
+            local tradeHeight = columnHeight(trade, TRADE_SPACING, { offers = offers })
+            return columnHeight(content, CONTENT_SPACING, { trade = tradeHeight }) +
+                window:getPaddingTop() + window:getPaddingBottom() + 4
+        end
+        -- on a low screen: fewer rows of offers, then without the NPC's line
+        local room = window:getParent():getHeight()
+        answerBox:setVisible(true)
+        local height = heightWith(OFFERS_HEIGHT)
+        if trade:isVisible() and height > room then
+            if height - room > OFFERS_HEIGHT - OFFERS_LEAST then
+                answerBox:setVisible(false)
+                height = heightWith(OFFERS_HEIGHT)
+            end
+            height = heightWith(math.max(0, OFFERS_HEIGHT - math.max(0, height - room)))
+        end
+        trade:getLayout():update()
+        content:getLayout():update()
+        window:setHeight(height)
     end)
 end
 
