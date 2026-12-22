@@ -123,6 +123,13 @@ local function onTasks(protocol, opcode, data)
         modules.client_report.onToken(data.reportToken)
         return
     end
+    -- the whole map, for those who may see it (game_minimap, ot-server#173)
+    if type(data.worldMap) == 'table' then
+        if modules.game_minimap and modules.game_minimap.onWorldMap then
+            modules.game_minimap.onWorldMap(data.worldMap)
+        end
+        return
+    end
     -- a moment to take a picture of (client_moments, ot-client#25)
     if type(data.moment) == 'table' then
         if modules.client_moments and modules.client_moments.onMoment then
