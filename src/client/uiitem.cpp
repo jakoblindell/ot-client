@@ -55,6 +55,11 @@ void UIItem::drawSelf(const DrawPoolType drawPane)
         m_item->draw(Point(exactSize - g_gameConfig.getSpriteSize()) + m_item->getDisplacement());
         g_drawPool.releaseFrameBuffer(getPaddingRect(), m_flipDirection);
 
+        // The count, duration and charges sit inside the item's picture, a
+        // pixel in from its edge, not on the slot's frame (ot-client#213)
+        Rect textRect = getPaddingRect();
+        textRect.expand(-1, -1, -1, -1);
+
         const auto itemCountFont = g_gameConfig.getItemCountFont();
         const auto& countFont = itemCountFont ? itemCountFont : m_font;
 
@@ -71,7 +76,7 @@ void UIItem::drawSelf(const DrawPoolType drawPane)
             } else {
                 countText = fmt::format("{}K", displayCount / 1000);
             }
-            countFont->drawText(countText, Rect(m_rect.topLeft(), m_rect.bottomRight()), STACK_COLOR, Fw::AlignBottomRight);
+            countFont->drawText(countText, textRect, STACK_COLOR, Fw::AlignBottomRight);
         }
 
         if (countFont && m_showDuration) {
@@ -85,12 +90,12 @@ void UIItem::drawSelf(const DrawPoolType drawPane)
                 } else {
                     durationText = fmt::format("{}s", secs);
                 }
-                countFont->drawText(durationText, Rect(m_rect.topLeft(), m_rect.bottomRight()), Color::white, Fw::AlignBottomLeft);
+                countFont->drawText(durationText, textRect, Color::white, Fw::AlignBottomLeft);
             }
         }
 
         if (countFont && m_showCharges && m_item->getCharges() > 0) {
-            countFont->drawText(std::to_string(m_item->getCharges()), Rect(m_rect.x() + 2, m_rect.y() + 2, m_rect.width(), m_rect.height()), Color::white, Fw::AlignTopLeft);
+            countFont->drawText(std::to_string(m_item->getCharges()), textRect, Color::white, Fw::AlignTopLeft);
         }
 
 #ifdef FRAMEWORK_EDITOR
