@@ -24,18 +24,27 @@ local function hide()
     matches = {}
 end
 
--- "<x>  <y>  <z>" with the one being typed (index) white (no commas: they
--- separate colours in coloured text)
+-- "<x>, <y>, <z>" with the one being typed (index) white; the commas are
+-- typed too. The ones already typed make room for the rest: "..., <y>, <z>"
 local function paramsText(command, index)
     if #command.params == 0 then
         return ''
     end
-    local parts = {}
-    for i, param in ipairs(command.params) do
+    local first = index or 1
+    local parts = { first > 1 and '{..., , #a8a8a8}' or nil }
+    for i = first, #command.params do
+        local param = command.params[i]
         local color = (i == index) and '#ffffff' or '#a8a8a8'
-        table.insert(parts, '{<' .. param:gsub(',', ';') .. '>' .. (i < #command.params and '  ' or '') .. ', ' .. color .. '}')
+        table.insert(parts, '{<' .. param .. '>' .. (i < #command.params and ', ' or '') .. ', ' .. color .. '}')
     end
     return table.concat(parts)
+end
+
+-- The line under the rows: the keys, or how to type several parameters
+local function setHint(currentParam)
+    local separate = currentParam and #matches == 1 and #matches[1].params > 1
+    list:getChildById('keys'):setText(separate and tr('Put a comma between the values')
+        or tr('Tab: complete   Up/Down: choose   Esc: close'))
 end
 
 local function place()
@@ -69,6 +78,7 @@ local function render(currentParam)
         end
     end
     place()
+    setHint(currentParam)
     list:show()
     -- the chosen row in view
     local scroll = list:getChildById('rowsScroll')
