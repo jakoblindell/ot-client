@@ -129,6 +129,12 @@ HubLogout < OtButtonDanger
   margin-top: 12
   !text: tr('Logout')
 
+// The icons' credit under Logout: small, centred, apart from the button
+HubCredit < OtHint
+  font: $ot-font-small
+  text-align: center
+  margin-top: 10
+
 // The hub's panel: back, title, contrast and close along the top, the tabs,
 // the list and the footer under them
 HubPanel < OtPanel

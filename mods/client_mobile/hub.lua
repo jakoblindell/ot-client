@@ -116,6 +116,9 @@ local currentPage
 local onHubChange -- desktophub.lua: the top menu's button follows the hub
 
 -- The touch layout, or the desktop one (ot-client#211)
+-- (defined further down, used by the pages before it)
+local fitPanel
+
 local function isTouch()
     return g_platform.isMobile()
 end
@@ -553,6 +556,10 @@ showSettings = function(pageId)
     currentPage = pageId
     local panel = hub.panel
     panel.title:setText(tr('Settings'))
+    -- (desktop: the front page may have made the window shorter)
+    if not isTouch() then
+        fitPanel()
+    end
     panel.back:setText('< ' .. tr('Hub'))
     panel.back:setVisible(true)
     panel.back.onClick = function()
@@ -641,6 +648,10 @@ showTasks = function(tabId, pageId)
     settingsShown = false
     local panel = hub.panel
     panel.title:setText(tr(page.title))
+    -- (desktop: the front page may have made the window shorter)
+    if not isTouch() then
+        fitPanel()
+    end
     panel.back:setText('< ' .. tr('Hub'))
     panel.back:setVisible(true)
     panel.back.onClick = function()
@@ -722,6 +733,10 @@ function hubPage(title)
     settingsShown = false
     local panel = hub.panel
     panel.title:setText(title)
+    -- (desktop: the front page may have made the window shorter)
+    if not isTouch() then
+        fitPanel()
+    end
     panel.back:setText('< ' .. tr('Hub'))
     panel.back:setVisible(true)
     panel.back.onClick = function()
@@ -783,12 +798,36 @@ local function statusText()
 end
 
 -- The sheet sized for the screen as it is now (it may have turned since)
-local function fitPanel()
+fitPanel = function()
     hub.panel:setSize({ width = math.min(520, rootWidget:getWidth() - 16),
         height = math.max(280, math.min(600, rootWidget:getHeight() - 16)) })
+    hub.panel.listScroll:setVisible(true)
     if not isTouch() and hub.panel.movingReference then
         -- (a window moved before, so no longer centred, stays on the screen)
         hub.panel:bindRectToParent()
+    end
+end
+
+-- Desktop front page: the window only as tall as what is on it (no empty
+-- space under it), at most the height fitPanel gives; without anything to
+-- scroll, no scrollbar
+local function fitPanelToList()
+    local panel = hub.panel
+    local list = panel.list
+    local bottom = list:getY()
+    for _, child in ipairs(list:getChildren()) do
+        if child:isVisible() then
+            bottom = math.max(bottom, child:getY() + child:getHeight() + child:getMarginBottom())
+        end
+    end
+    local needed = (bottom - panel:getY()) + list:getPaddingBottom() + panel.footer:getHeight()
+        + panel:getPaddingBottom()
+    if needed < panel:getHeight() then
+        panel:setHeight(needed)
+        panel.listScroll:setVisible(false)
+    end
+    if panel.movingReference then
+        panel:bindRectToParent()
     end
 end
 
@@ -920,7 +959,18 @@ function openHub()
         modules.game_interface.tryLogout()
     end
     -- (the toolbar icons' license asks for this)
-    g_ui.createWidget('OtHint', panel.list):setText(tr('Icons by the game-icons.net artists (CC BY 3.0).'))
+    g_ui.createWidget('HubCredit', panel.list):setText(tr('Icons by the game-icons.net artists (CC BY 3.0).'))
+    -- desktop: the window as tall as the front page, once it is laid out
+    if not isTouch() then
+        local shown = hub
+        addEvent(function()
+            addEvent(function()
+                if hub == shown and not hub.panel.back:isVisible() then
+                    fitPanelToList()
+                end
+            end)
+        end)
+    end
 end
 
 function closeHub()
