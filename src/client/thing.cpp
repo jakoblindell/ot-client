@@ -53,8 +53,10 @@ void Thing::setPosition(const Position& position, uint8_t /*stackPos*/)
 
 int Thing::getStackPriority()
 {
-    // Bug fix for old versions
-    if (g_game.getClientVersion() <= 800 && isSplash())
+    // Bug fix for old versions, only for splashes the dat gives no place of
+    // their own: an on-bottom splash belongs after the ground borders, as the
+    // server has it. Before them, Tile::draw never reaches the border (#215).
+    if (g_game.getClientVersion() <= 800 && isSplash() && !isOnBottom())
         return GROUND;
 
     if (isGround())
