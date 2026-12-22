@@ -236,13 +236,21 @@ local function compactEquipment()
         y = y + cell
     end
     local width = 5 * cell
-    -- Cap and Soul side by side, each a label and its number on one line
+    -- Cap and Soul side by side, each a label and its number on one line, and
+    -- the status symbols (hungry, poisoned, in a fight, ...) in the rest of the
+    -- row: a row of their own would not fit above the hotbar
     y = y + 2
+    local capWidth, soulWidth = 60, 48
+    local symbols = slots:getChildById('icons')
+    if symbols then
+        place(symbols, x0 + capWidth + soulWidth + 4, y)
+        symbols:setSize({ width = width - capWidth - soulWidth - 4, height = EQUIPMENT_LINE })
+    end
     for index, id in ipairs({ 'capacityPanel', 'soulPanel' }) do
         local box = slots:getChildById(id)
         if box then
-            place(box, x0 + (index - 1) * math.floor(width / 2), y)
-            box:setSize({ width = math.floor(width / 2) - (index == 1 and 2 or 0), height = EQUIPMENT_LINE })
+            place(box, x0 + (index - 1) * (capWidth + 2), y)
+            box:setSize({ width = index == 1 and capWidth or soulWidth, height = EQUIPMENT_LINE })
             local children = box:getChildren()
             local title, value = children[1], children[2]
             if title and value then
@@ -260,13 +268,6 @@ local function compactEquipment()
         end
     end
     y = y + EQUIPMENT_LINE + 3
-    -- the status symbols (hungry, poisoned, in a fight, ...)
-    local symbols = slots:getChildById('icons')
-    if symbols then
-        place(symbols, x0, y)
-        symbols:setSize({ width = width, height = EQUIPMENT_LINE })
-        y = y + EQUIPMENT_LINE + 3
-    end
     -- the fight mode, chase and secure buttons in the icon set (#28): white,
     -- gold for the one chosen (the inventory disables the chosen mode; the
     -- secure button is checked when on)
