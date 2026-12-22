@@ -30,10 +30,20 @@ HuntReport < OtBackdrop
     anchors.centerIn: parent
     size: 440 360
 
+    // back to the Hub, when it was opened from there
+    OtIconButton
+      id: back
+      anchors.top: parent.top
+      anchors.left: parent.left
+      size: 90 30
+      !text: '< ' .. tr('Hub')
+      visible: false
+
     OtTitle
       id: title
       anchors.top: parent.top
       anchors.left: parent.left
+      margin-top: 7
 
     OtIconButton
       id: close

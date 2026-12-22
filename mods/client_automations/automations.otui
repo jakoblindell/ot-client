@@ -63,6 +63,15 @@ AutomationsSheet < OtBackdrop
     width: 600
     height: 260
 
+    // back to the Hub, when it was opened from there
+    OtIconButton
+      id: back
+      anchors.top: parent.top
+      anchors.left: parent.left
+      width: 90
+      !text: '< ' .. tr('Hub')
+      visible: false
+
     OtHelpButton
       id: help
       anchors.top: parent.top

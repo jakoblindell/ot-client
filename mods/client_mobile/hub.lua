@@ -764,7 +764,7 @@ local HUB_SECTIONS = {
         { text = 'Hunt', icon = 3264, action = function()
             close()
             if modules.client_hunt and modules.client_hunt.openReport then
-                modules.client_hunt.openReport()
+                modules.client_hunt.openReport(openHub)
             end
         end },
         { text = 'Daily', icon = 3218, action = function() showTasks('daily', 'daily') end },
@@ -779,7 +779,7 @@ local HUB_SECTIONS = {
         { text = 'Automations', icon = 2906, action = function()
             close()
             if modules.client_automations and modules.client_automations.open then
-                modules.client_automations.open()
+                modules.client_automations.open(nil, openHub)
             end
         end },
         { text = 'Ignore List', icon = 3114 },
@@ -814,6 +814,11 @@ end
 local function fitPanelToList()
     local panel = hub.panel
     local list = panel.list
+    -- (laid out now, not a moment later: twice, as texts that wrap get their
+    -- height once they have their width)
+    panel:getLayout():update()
+    list:getLayout():update()
+    list:getLayout():update()
     local bottom = list:getY()
     for _, child in ipairs(list:getChildren()) do
         if child:isVisible() then
@@ -929,6 +934,11 @@ function openHub()
         g_ui.createWidget('HubSection', panel.list).text:setText(tr(section.title))
         local grid = g_ui.createWidget('HubIconGrid', panel.list)
         grid:getLayout():setCellSize({ width = cell, height = 78 })
+        -- (its height now: the layout sets it a moment later, and the window
+        -- would jump)
+        local columns = math.max(1, math.floor((width + 8) / (cell + 8)))
+        local rows = math.ceil(#section.buttons / columns)
+        grid:setHeight(rows * 78 + (rows - 1) * 8)
         for _, entry in ipairs(section.buttons) do
             local button = g_ui.createWidget('HubIconButton', grid)
             button:setText(tr(entry.text))
@@ -960,8 +970,10 @@ function openHub()
     end
     -- (the toolbar icons' license asks for this)
     g_ui.createWidget('HubCredit', panel.list):setText(tr('Icons by the game-icons.net artists (CC BY 3.0).'))
-    -- desktop: the window as tall as the front page, once it is laid out
+    -- desktop: the window as tall as the front page, from the first frame (and
+    -- again once everything is laid out, should something have changed height)
     if not isTouch() then
+        fitPanelToList()
         local shown = hub
         addEvent(function()
             addEvent(function()

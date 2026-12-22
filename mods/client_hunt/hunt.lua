@@ -340,8 +340,20 @@ showReport = function(tab)
     report:raise()
 end
 
-function openReport()
+-- onBack: opened from the Hub, "< Hub" goes back there
+function openReport(onBack)
     showReport(reportTab)
+    if not report then
+        return
+    end
+    local panel = report.panel
+    onBack = type(onBack) == 'function' and onBack or nil
+    panel.back:setVisible(onBack ~= nil)
+    panel.back.onClick = onBack and function()
+        closeReport()
+        onBack()
+    end
+    panel.title:setMarginLeft(onBack and panel.back:getWidth() + 10 or 0)
 end
 
 -- Module ------------------------------------------------------------------------
