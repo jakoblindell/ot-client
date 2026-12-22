@@ -17,7 +17,7 @@ return function(G)
         end
         local settings = messages.MessageSettings
         local shown = {
-            { { settings.centerGreen, BLACKBOARD }, { settings.status, 'Sorry, not possible.' } },
+            { { settings.centerGreen, BLACKBOARD }, { settings.status, 'You lose 2 hitpoints due to an attack by a troll.' } },
             { { settings.centerGreen, 'Loot of a rat: 3 gold coins, cheese, a mace.' },
               { settings.centerWhite, 'You advanced from Level 7 to Level 8.' },
               { settings.centerRed, 'Warning! The murder of Bob was not justified.' } },

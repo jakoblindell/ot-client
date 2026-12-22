@@ -77,7 +77,6 @@ local function updateOverlay()
     local box = overlay:getChildById('box')
     local status = box:getChildById('status')
     local reconnectButton = box:getChildById('reconnectButton')
-    local count = #RETRY_DELAYS
 
     local quiet = (state == 'waiting' or state == 'connecting') and attempt <= QUIET_ATTEMPTS and
                       g_platform.isNetworkOnline()
@@ -90,9 +89,10 @@ local function updateOverlay()
         status:setText(tr('No network connection.\nReconnecting as soon as it is back...'))
     elseif state == 'waiting' then
         local seconds = math.max(1, math.ceil((nextAttemptAt - g_clock.millis()) / 1000))
-        status:setText(tr('Reconnecting in %d s (attempt %d of %d)...', seconds, attempt, count))
+        -- (no count: the box comes after the quiet attempts, so it started at 4 of 6)
+        status:setText(tr('Reconnecting in %d s...', seconds))
     elseif state == 'connecting' then
-        status:setText(tr('Reconnecting (attempt %d of %d)...', attempt, count))
+        status:setText(tr('Reconnecting...'))
     elseif state == 'failed' then
         status:setText(tr('Could not reconnect to the server.\nCheck your connection and try again.'))
     elseif state == 'final' then

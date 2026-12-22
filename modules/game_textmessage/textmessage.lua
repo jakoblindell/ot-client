@@ -338,7 +338,10 @@ function fitBox(panel, box)
     local label = box:getChildById('text')
     local message = box.message
     local padWidth = box:getPaddingLeft() + box:getPaddingRight()
-    local limit = math.max(60, math.min(MAX_BOX_WIDTH, panel:getWidth() - 2 * VIEW_MARGIN))
+    -- (the status message at the bottom stays on one line, as long as the game
+    -- view is wide enough for it)
+    local widest = box:getId() == 'statusLabel' and math.huge or MAX_BOX_WIDTH
+    local limit = math.max(60, math.min(widest, panel:getWidth() - 2 * VIEW_MARGIN))
     label:setWidth(limit - padWidth)
     label.baseFont = label.baseFont or label:getFont()
     label:setFont(message.font or label.baseFont)

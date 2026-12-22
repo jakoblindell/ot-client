@@ -1666,7 +1666,11 @@ function updatePreview()
             window.preview.panel.bars:setMarginTop(-10)
             window.preview.panel.bars:setMarginLeft(60)
         else
-            window.preview.panel.bars:setMarginTop(-10)
+            -- just above the character, as in the game: the preview shows it at
+            -- twice its size, from its middle, so a larger one starts higher
+            local thing = g_things.getThingType(previewOutfit.type, ThingCategoryCreature)
+            local size = thing and math.max(32, math.min(64, thing:getRealSize())) or 32
+            window.preview.panel.bars:setMarginTop(43 - size)
             window.preview.panel.bars:setMarginLeft(50)
         end
         local name = g_game.getCharacterName()
