@@ -120,6 +120,7 @@ BrowserWindow::BrowserWindow() {
     web_keymap.push_back({ "NumpadSubtract", Fw::KeyMinus });
     web_keymap.push_back({ "NumpadDecimal", Fw::KeyPeriod });
     web_keymap.push_back({ "NumpadDivide", Fw::KeySlash });
+    web_keymap.push_back({ "NumpadEnter", Fw::KeyEnter });
     web_keymap.push_back({ "F1", Fw::KeyF1 });
     web_keymap.push_back({ "F2", Fw::KeyF2 });
     web_keymap.push_back({ "F3", Fw::KeyF3 });
