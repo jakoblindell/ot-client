@@ -11,6 +11,12 @@ local state = {
 local DEFAULT_SETTINGS_FILE = "/settings/clientoptions.json"
 local DEFAULT_OPTIONS_FILE = "/modules/game_actionbar/json/cipsoft-default-options-minimal.json"
 
+-- Touch: the button of the main hotbar that starts as "Attack nearest
+-- monster" (the ones before it start with healing spells), and the setting
+-- that says this device's saved hotbars have been given it
+local TOUCH_ATTACK_BUTTON = 3
+local TOUCH_ATTACK_SETTING = 'actionBarTouchAttackAdded'
+
 local SAVED_TOP_LEVEL_KEYS = {
     chatOptions = true,
     hotkeyOptions = true,
@@ -160,6 +166,33 @@ local function getDefaultProfileFromFile(name)
     end
 
     return hotkeyOptions.hotkeySets[name]
+end
+
+-- Gives every hotkey set whose main hotbar is still as it started (nothing
+-- from the attack button on) that button. Once per device, so a player who
+-- takes it away does not get it back
+local function addTouchAttack(data)
+    if not g_platform.isMobile() then
+        return
+    end
+    for _, set in pairs(data.hotkeyOptions.hotkeySets) do
+        local options = type(set) == 'table' and set.actionBarOptions
+        local mappings = type(options) == 'table' and options.mappings
+        local untouched = type(mappings) == 'table'
+        for _, entry in ipairs(untouched and mappings or {}) do
+            if tonumber(entry.actionBar) == 1 and (tonumber(entry.actionButton) or 0) >= TOUCH_ATTACK_BUTTON then
+                untouched = false
+            end
+        end
+        if untouched then
+            table.insert(mappings, {
+                actionBar = 1,
+                actionButton = TOUCH_ATTACK_BUTTON,
+                actionsetting = { specialAction = 'attackNearestMonster' }
+            })
+        end
+    end
+    g_settings.set(TOUCH_ATTACK_SETTING, true)
 end
 
 local function sanitizeHotkeyAssignments()
@@ -503,6 +536,9 @@ function ApiJson.loadData(file)
     end
 
     state.array = sanitizeTopLevelArray(result)
+    if not g_settings.getBoolean(TOUCH_ATTACK_SETTING) then
+        addTouchAttack(state.array)
+    end
     state.actionBarMappingsIndex = nil
     state.bootstrapComplete = false
     return true
@@ -546,6 +582,7 @@ function ApiJson.createDefaultSettings()
     if defaultData then
         defaultData = removeConflictingDefaultHotkeys(defaultData)
         state.array = sanitizeTopLevelArray(defaultData)
+        addTouchAttack(state.array)
         state.actionBarMappingsIndex = nil
         state.bootstrapComplete = false
         ApiJson.saveData()
