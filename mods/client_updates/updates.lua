@@ -230,9 +230,13 @@ function getBuild()
     return ownBuild and ownBuild.build
 end
 
--- "2026-10-28-0927" (when it was made, UTC), or nil for a local build
+-- "2026-10-28-0927 (1a2b3c4)" (when it was made, UTC, and its commit), or nil
+-- for a local build
 function getBuildText()
-    return ownBuild and ownBuild.build
+    if not ownBuild then
+        return nil
+    end
+    return ownBuild.build .. (ownBuild.commit and (' (' .. ownBuild.commit .. ')') or '')
 end
 
 function isUpdatePending()
@@ -243,8 +247,7 @@ end
 local function labelLoginScreen()
     local label = rootWidget:recursiveGetChildById('clientVersionLabel')
     if label then
-        label:setText(g_app.getName() .. '\n' .. tr('Build: %s', ownBuild.build) ..
-            (ownBuild.commit and (' (' .. ownBuild.commit .. ')') or ''))
+        label:setText(g_app.getName() .. '\n' .. tr('Build: %s', getBuildText()))
     end
 end
 

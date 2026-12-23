@@ -249,6 +249,10 @@ function online()
         
         local showFps = modules.client_options.getOption('showFps')
         mainFpsPanel:setVisible(showFps)
+        -- the running client, as on the login screen
+        local updates = modules.client_updates
+        local build = updates and updates.getBuildText and updates.getBuildText()
+        mainFpsPanel:getChildById('build'):setText(build or g_app.getBuildCommit())
     end)
 end
 
