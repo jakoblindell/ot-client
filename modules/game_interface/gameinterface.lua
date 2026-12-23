@@ -1071,6 +1071,16 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
     local classicControls = modules.client_options.getOption('classicControl')
     local onlyGround = false
 
+    -- Classic controls: both buttons look, whichever is let go first
+    if classicControls and not g_platform.isMobile() and
+        ((mouseButton == MouseRightButton and g_mouse.isPressed(MouseLeftButton)) or
+            (mouseButton == MouseLeftButton and g_mouse.isPressed(MouseRightButton))) then
+        if lookThing then
+            g_game.look(lookThing)
+        end
+        return true
+    end
+
     -- Classic controls: right-click on NPC says "hi"
     if creatureThing and creatureThing:isNpc() and mouseButton == MouseRightButton and 
     keyboardModifiers == KeyboardNoModifier then
