@@ -9,6 +9,10 @@ NpcOfferCell < UIWidget
   image-border: 3
   focusable: false
 
+  $!on:
+    border-width: 0
+    background-color: alpha
+
   $on:
     border-width: 2
     border-color: $ot-gold
@@ -216,27 +220,39 @@ NpcDialogWindow < UIWindow
           id: sellTab
           !text: tr('Sell')
 
-      ScrollablePanel
-        id: offers
+      // seven in a row, and the bar beside them when there are more rows than
+      // fit (npcdialog.lua sets the height)
+      Panel
+        id: offersBox
         height: 174
-        vertical-scrollbar: offersScroll
-        layout:
-          type: grid
-          cell-size: 44 54
-          cell-spacing: 4
-          flow: true
+
+        ScrollablePanel
+          id: offers
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+          anchors.left: parent.left
+          anchors.right: offersScroll.left
+          margin-right: 6
+          vertical-scrollbar: offersScroll
+          layout:
+            type: grid
+            cell-size: 44 54
+            cell-spacing: 4
+            flow: true
+
+        VerticalScrollBar
+          id: offersScroll
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+          anchors.right: parent.right
+          step: 58
+          pixels-scroll: true
 
       Label
         id: money
         height: 14
         font: $ot-font-label
         color: $ot-gold
-
-      VerticalScrollBar
-        id: offersScroll
-        visible: false
-        step: 28
-        pixels-scroll: true
 
       Panel
         id: chosen
