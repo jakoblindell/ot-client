@@ -449,7 +449,7 @@ local function addRow(list, row)
         -- the build, and Check (client_updates)
         local updates = modules.client_updates
         local label = g_ui.createWidget('OtValue', controls)
-        label:setText(updates.getBuildText())
+        label:setText(updates.getBuild())
         label:setWidth(140)
         local button = g_ui.createWidget('OtButton', controls)
         button:setText(updates.isUpdatePending() and tr('Update') or tr('Check'))
