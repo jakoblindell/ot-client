@@ -474,7 +474,7 @@ openMenu = function(item, tab)
             if item and itemData and itemData.isReady() then
                 local card = g_ui.createWidget('ItemCard', menu)
                 local fluid = item:isFluidContainer() and item:getSubType() > 0 and item:getSubType() or nil
-                if itemData.fillCard(card, item:getId(), fluid) then
+                if itemData.fillCard(card, item:getId(), fluid, item) then
                     -- above the menu, below it, or beside it: wherever it fits
                     local screen = rootWidget:getRect()
                     local x, y = panel:getX(), panel:getY() - card:getHeight() - 4
