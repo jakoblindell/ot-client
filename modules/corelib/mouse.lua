@@ -12,7 +12,10 @@ function g_mouse.bindAutoPress(widget, callback, delay, button, interval)
             periodicalEvent(function()
                 callback(widget, g_window.getMousePosition(), mouseButton, g_clock.millis() - startTime)
             end, function()
-                return g_mouse.isPressed(mouseButton)
+                -- (a quick click on this and then holding another button is
+                -- not holding this one)
+                return g_mouse.isPressed(mouseButton) and not widget:isDestroyed() and
+                    (mouseButton ~= MouseLeftButton or widget:isPressed())
             end, interval, delay)
             return true
         end

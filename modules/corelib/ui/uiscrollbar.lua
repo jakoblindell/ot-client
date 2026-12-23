@@ -142,6 +142,30 @@ local function parseSliderPos(self, slider, pos, move, useStep)
     end
 end
 
+-- Puts the middle of the slider under the mouse
+local function moveSliderTo(self, mousePos)
+    if self.canChangeValue and not signalcall(self.canChangeValue, self) then
+        return
+    end
+    local range, pxrange, px = calcValues(self)
+    local room = pxrange - px
+    if room <= 0 or range <= 1 then
+        return
+    end
+    local decrementButton = self:getChildById('decrementButton')
+    local distance
+    if self.orientation == 'vertical' then
+        distance = mousePos.y - self:getY() - decrementButton:getMarginRect().height - px / 2
+    else
+        distance = mousePos.x - self:getX() - decrementButton:getMarginRect().width - px / 2
+    end
+    local value = distance / room * (range - 1)
+    if self.step and self.step > 0 then
+        value = math.floor(value / self.step + 0.5) * self.step
+    end
+    self:setValue(self.minimum + value)
+end
+
 local function parseSliderPress(self, slider, pos, button)
     if self.orientation == 'vertical' then
         self.hotDistance = pos.y - slider:getY()
@@ -220,39 +244,16 @@ function UIScrollBar:onSetup()
         parseSliderPress(self, sliderButton, mousePos, mouseButton)
     end)
 
-    self.onClick = function()
-        self:onClickSlider()
-    end
+    -- A press on the track moves the slider there, and it follows the mouse
+    -- for as long as the button is held
+    g_mouse.bindPress(self, function(mousePos)
+        moveSliderTo(self, mousePos)
+    end, MouseLeftButton)
+
+    g_mouse.bindPressMove(self, function(mousePos)
+        moveSliderTo(self, mousePos)
+    end)
     updateSlider(self)
-end
-
-function UIScrollBar:onClickSlider(slider)
-    local mousePos = g_window.getMousePosition()
-    local slider = self:getChildById('sliderButton')
-    self:setSliderClick(slider, slider:getPosition())
-    if self.orientation == 'vertical' then
-        self:setSliderPos(slider, slider:getPosition(), {
-            y = mousePos.y - slider:getPosition().y,
-            x = 0
-        })
-    else
-        self:setSliderPos(slider, slider:getPosition(), {
-            x = mousePos.x - slider:getPosition().x,
-            y = 0
-        })
-    end
-end
-
-function UIScrollBar:setSliderClick(slider, pos)
-    if self.orientation == 'vertical' then
-        self.hotDistance = pos.y - slider:getY()
-    else
-        self.hotDistance = pos.x - slider:getX()
-    end
-end
-
-function UIScrollBar:setSliderPos(slider, pos, move)
-    parseSliderPos(self, slider, pos, move)
 end
 
 function UIScrollBar:onStyleApply(styleName, styleNode)
