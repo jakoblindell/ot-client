@@ -188,6 +188,31 @@ function show()
     end
 end
 
+-- The game picture keeps its shape and is centred in its panel, so the
+-- panel's corner can lie far outside it
+local PICTURE_MARGIN = 6
+-- (without a measured ping its row would leave a gap above the fps)
+local function hasPing()
+    return g_game.getFeature(GameClientPing) or g_game.getFeature(GameExtendedClientPing)
+end
+
+local function placeAtPicture()
+    if not PingWidget or PingWidget:isDestroyed() then
+        return
+    end
+    local panel = modules.game_interface.getMapPanel()
+    local room = panel:getPaddingRect()
+    local x, y = 0, 0
+    if panel:isKeepAspectRatioEnabled() then
+        local squares = panel:getVisibleDimension()
+        local scale = math.min(room.width / squares.width, room.height / squares.height)
+        x = math.floor((room.width - squares.width * scale) / 2)
+        y = math.floor((room.height - squares.height * scale) / 2)
+    end
+    PingWidget:setMarginLeft(x + PICTURE_MARGIN)
+    PingWidget:setMarginTop(y + PICTURE_MARGIN)
+end
+
 function online()
     showGameButtons()
 
@@ -196,40 +221,34 @@ function online()
             hide()
         end
         local showPing = modules.client_options.getOption('showPing')
-        local pingFeatureAvailable = g_game.getFeature(GameClientPing) or g_game.getFeature(GameExtendedClientPing)
         
         if not PingWidget then
-            PingWidget = g_ui.loadUI("pingFps", modules.game_interface.getMapPanel())
-            MainPingPanel = g_ui.createWidget("testPingPanel", PingWidget:getChildByIndex(1))
-            MainPingPanel:setId("ping")
-            
-            pingImg = MainPingPanel:getChildByIndex(1)
-            pingPanel = MainPingPanel:getChildByIndex(2)
-            
-            mainFpsPanel = g_ui.createWidget("testPingPanel", PingWidget:getChildByIndex(2))
-            mainFpsPanel:setId("fps")
-            fpsPanel2 = mainFpsPanel:getChildByIndex(2)
+            local mapPanel = modules.game_interface.getMapPanel()
+            PingWidget = g_ui.loadUI("pingFps", mapPanel)
+            MainPingPanel = PingWidget:getChildById('ping')
+            pingImg = MainPingPanel:getChildById('image')
+            pingPanel = MainPingPanel:getChildById('text')
+            mainFpsPanel = PingWidget:getChildById('fps')
+            fpsPanel2 = mainFpsPanel:getChildById('text')
+            connect(mapPanel, { onGeometryChange = placeAtPicture })
+            placeAtPicture()
         end
 
-        if showPing and pingFeatureAvailable then
+        if showPing and hasPing() then
             pingLabel:show()
             if pingPanel then
-                pingPanel:show()
-                pingImg:show()
+                MainPingPanel:show()
             end
         else
             pingLabel:hide()
             if pingPanel then
-                pingPanel:hide()
-                pingImg:hide()
+                MainPingPanel:hide()
             end
         end
 
-        pingImg:setVisible(showPing)
-        pingPanel:setVisible(showPing)
         
         local showFps = modules.client_options.getOption('showFps')
-        fpsPanel2:setVisible(showFps)
+        mainFpsPanel:setVisible(showFps)
     end)
 end
 
@@ -237,8 +256,7 @@ function offline()
     hideGameButtons()
     pingLabel:hide()
     if pingPanel then
-        pingPanel:hide()
-        pingImg:hide()
+        MainPingPanel:hide()
     end
     fpsMin = -1
 end
@@ -333,15 +351,14 @@ end
 function setPingVisible(enable)
     pingLabel:setVisible(enable)
     if pingPanel then
-        pingPanel:setVisible(enable)
-        pingImg:setVisible(enable)
+        MainPingPanel:setVisible(enable and hasPing())
     end
 end
 
 function setFpsVisible(enable)
     fpsLabel:setVisible(enable)
     if fpsPanel2 then
-        fpsPanel2:setVisible(enable)
+        mainFpsPanel:setVisible(enable)
     end
 end
 
