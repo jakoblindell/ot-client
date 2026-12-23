@@ -4,6 +4,8 @@ BattleIcon < UIButton
   image-clip: 0 0 20 20
   image-border: 3
   checkable: true
+  icon-align: center
+  icon-color: white
 
   $pressed:
     image-clip: 20 0 20 20
@@ -11,8 +13,10 @@ BattleIcon < UIButton
   $on:
     image-clip: 20 0 20 20
 
+  // toggled on: gold, like every button that is on (docs/design-language.md)
   $checked:
     image-clip: 20 0 20 20
+    icon-color: $ot-gold
 
   $active:
     image-clip: 20 0 20 20
@@ -23,93 +27,32 @@ BattleIcon < UIButton
   $disabled:
     image-color: #ffffff88
 
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-
 BattlePlayers < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-players
+  icon-source: /images/game/battle/icon-battlelist-players
 
 BattleNPCs < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-npc
+  icon-source: /images/game/battle/icon-battlelist-npc
 
 BattleMonsters < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-monster
+  icon-source: /images/game/battle/icon-battlelist-monster
 
 BattleSkulls < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-skull
+  icon-source: /images/game/battle/icon-battlelist-skull
 
 BattleParty < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-party
+  icon-source: /images/game/battle/icon-battlelist-party
 
 BattleKnights < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-knight
+  icon-source: /images/game/battle/icon-battlelist-knight
 
 BattlePaladins < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-paladin
+  icon-source: /images/game/battle/icon-battlelist-paladin
 
 BattleDruids < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-druid
+  icon-source: /images/game/battle/icon-battlelist-druid
 
 BattleSorcerers < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-sorcerer
+  icon-source: /images/game/battle/icon-battlelist-sorcerer
 
 BattleMonks < BattleIcon
   @onSetup: |
@@ -119,31 +62,13 @@ BattleMonks < BattleIcon
       self:setVisible(false)
     end
   
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-monk
+  icon-source: /images/game/battle/icon-battlelist-monk
 
 BattleSummons < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-summon
+  icon-source: /images/game/battle/icon-battlelist-summon
 
 BattleMembersOwnGuild < BattleIcon
-  UIWidget
-    id: iconWidget
-    anchors.centerIn: parent
-    image-color: white
-    focusable: false
-    phantom: true
-    image-source: /images/game/battle/icon-battlelist-own-guild
+  icon-source: /images/game/battle/icon-battlelist-own-guild
 
 MiniWindow
   id: battleWindow
