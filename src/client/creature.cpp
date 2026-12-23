@@ -805,14 +805,20 @@ void Creature::updateWalkingTile()
 void Creature::nextWalkUpdate()
 {
     // remove any previous scheduled walk updates
-    if (m_walkUpdateEvent)
+    if (m_walkUpdateEvent) {
         m_walkUpdateEvent->cancel();
+        m_walkUpdateEvent = nullptr;
+    }
 
     // do the update
     updateWalk();
     onWalking();
 
-    if (!m_walking) return;
+    // A step that ends can start the next one at once (a held key), and that
+    // one has its own update already. A second one could not be cancelled any
+    // more: when stairs stopped the walk, it went on alone and left the
+    // character drawn a square away, twice.
+    if (!m_walking || m_walkUpdateEvent) return;
 
     auto action = [self = static_self_cast<Creature>()] {
         self->m_walkUpdateEvent = nullptr;
