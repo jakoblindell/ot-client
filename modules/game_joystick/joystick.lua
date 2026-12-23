@@ -4,6 +4,10 @@
 --   dpad8  the same with the diagonals
 --   stick  an analog stick: the knob follows the thumb, the direction is
 --          its angle snapped to the 8 directions
+-- Diagonal steps take three times as long, so they are only walked when
+-- meant: a touch that starts on a diagonal walks in all 8 directions, any
+-- other touch only up, down, left and right, however the thumb slides,
+-- until it is lifted.
 -- Every style walks like a held arrow key (game_walk), so the first step
 -- delay and the walking speed are the same as with the keyboard.
 -- Turn from the centre (on unless turned off): a touch that starts in the
@@ -20,6 +24,12 @@ STYLES = {
 }
 -- The centre that does not walk, as a share of the radius
 local DEAD_ZONE = { dpad4 = 0.22, dpad8 = 0.22, stick = 0.18 }
+-- A touch starts on a diagonal in the middle 30 of the 90 degrees between
+-- two straight directions (as wide as the 8-way pad's diagonal arrows)
+local DIAGONAL_START = math.rad(15)
+-- Sliding from one straight direction to the next: the thumb has to be this
+-- far past the middle between them, so it does not flicker there
+local STRAIGHT_KEEP = math.rad(6)
 local ARROWS = {
   { id = 'n', dir = Directions.North, x = 0, y = -1 },
   { id = 'ne', dir = Directions.NorthEast, x = 0.7071, y = -0.7071, diagonal = true },
@@ -49,6 +59,10 @@ local turnListener
 -- the centre; nil: not decided yet, until its first update)
 local turnFromCentre = true
 local turnTouch
+-- This touch may walk diagonally (nil: no direction yet), and the straight
+-- direction it walks
+local diagonalTouch
+local straightDir
 -- The last turn sent: the direction the character faces until the server
 -- has had time to show it (getDirection still gives the old one), so a
 -- quick circle neither sends a turn twice nor leaves one out
@@ -145,6 +159,8 @@ function onKeypadTouchPress(widget, pos, button)
 
   keypadHeld = true
   turnTouch = nil
+  diagonalTouch = nil
+  straightDir = nil
   wantedTurn = nil
   removeEvent(turnRetryEvent)
   turnRetryEvent = nil
@@ -197,15 +213,38 @@ local function thumbOffset()
   return x, y
 end
 
+local function inCentre(x, y)
+  return math.sqrt(x * x + y * y) < (DEAD_ZONE[style] or 0.2)
+end
+
+-- Up, down, left or right; the one this touch already walks a little longer
+local function straightFor(x, y)
+  local fromSide = math.atan2(math.abs(y), math.abs(x))
+  local border = math.pi / 4
+  if straightDir == Directions.East or straightDir == Directions.West then
+    border = border + STRAIGHT_KEEP
+  elseif straightDir then
+    border = border - STRAIGHT_KEEP
+  end
+  if fromSide > border then
+    straightDir = y < 0 and Directions.North or Directions.South
+  else
+    straightDir = x < 0 and Directions.West or Directions.East
+  end
+  return straightDir
+end
+
+-- The direction to walk, nil in the centre
 local function directionFor(x, y)
-  if math.sqrt(x * x + y * y) < (DEAD_ZONE[style] or 0.2) then
+  if inCentre(x, y) then
     return nil
   end
-  if style == 'dpad4' then
-    if math.abs(y) > math.abs(x) then
-      return y < 0 and Directions.North or Directions.South
-    end
-    return x < 0 and Directions.West or Directions.East
+  if diagonalTouch == nil then
+    local fromSide = math.atan2(math.abs(y), math.abs(x))
+    diagonalTouch = style ~= 'dpad4' and math.abs(fromSide - math.pi / 4) <= DIAGONAL_START
+  end
+  if not diagonalTouch then
+    return straightFor(x, y)
   end
   local sector = math.floor(math.atan2(y, x) / (math.pi / 4) + 0.5) % 8
   return SECTORS[sector + 1]
@@ -214,7 +253,7 @@ end
 -- Turning: the 4 directions the character can face; a diagonal goes to the
 -- larger axis
 local function turnDirectionFor(x, y)
-  if not directionFor(x, y) then
+  if inCentre(x, y) then
     return nil
   end
   if math.abs(y) > math.abs(x) then
