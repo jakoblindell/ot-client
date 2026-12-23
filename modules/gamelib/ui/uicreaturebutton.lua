@@ -56,6 +56,20 @@ function UICreatureButton.getCreatureButtonColors()
     return CreatureButtonColors
 end
 
+-- The ring on the game view belongs to the attack or follow, not to a list
+-- entry: whatever a list does, the creature attacked keeps its red ring and
+-- the one followed its green ring, every other creature has none
+function UICreatureButton.refreshSquare(creature)
+    local target, followed = g_game.getAttackingCreature(), g_game.getFollowingCreature()
+    if target and target:getId() == creature:getId() then
+        creature:showStaticSquare(CreatureButtonColors.onTargeted.notHovered)
+    elseif followed and followed:getId() == creature:getId() then
+        creature:showStaticSquare(CreatureButtonColors.onFollowed.notHovered)
+    else
+        creature:hideStaticSquare()
+    end
+end
+
 function UICreatureButton:setCreature(creature)
     self.creature = creature
 end
@@ -106,7 +120,7 @@ function UICreatureButton:update()
         self:getChildById('creature'):setBorderColor(color)
         self:getChildById('label'):setColor(color)
     else
-        self.creature:hideStaticSquare()
+        UICreatureButton.refreshSquare(self.creature)
         self:getChildById('creature'):setBorderWidth(0)
         self:getChildById('label'):setColor(color)
     end
@@ -210,7 +224,7 @@ function UICreatureButton:resetState()
     self.isTarget = false
     self.isFollowed = false
     if self.creature then
-        self.creature:hideStaticSquare()
+        UICreatureButton.refreshSquare(self.creature)
     end
     self:getChildById('creature'):setBorderWidth(0)
     self:getChildById('label'):setColor(CreatureButtonColors.onIdle.notHovered)

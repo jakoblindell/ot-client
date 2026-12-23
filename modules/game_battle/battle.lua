@@ -2,7 +2,7 @@
 local binaryTree = {}
 local battleButtons = {}
 local battleWindow, battleButton, battlePanel, mouseWidget, filterPanel, toggleFilterButton
-local lastBattleButtonSwitched, lastCreatureSelected
+local lastBattleButtonSwitched
 local hideButtons = {}
 local eventOnCheckCreature = nil
 local eventsConnected = false
@@ -1507,9 +1507,6 @@ function init()
                 if lastBattleButtonSwitched == obj then
                     lastBattleButtonSwitched = nil
                 end
-                if lastCreatureSelected and obj.creature == lastCreatureSelected then
-                    lastCreatureSelected = nil
-                end
 
                 obj:resetState()
                 
@@ -2112,82 +2109,40 @@ function attackNext(previous)
 end
 
 -- Connector Callbacks
-function onAttack(creature) -- Update battleButton once you're attacking a target
-    if lastCreatureSelected then
-        lastCreatureSelected:hideStaticSquare()
-        lastCreatureSelected = nil
-    end
-
-    local foundBattleButton = false
-    
-    -- Update all battle list instances
+-- Marks the entries of the creature attacked ('isTarget') or followed
+-- ('isFollowed') in every list, closed ones too: they show it when opened
+local function markEntries(flag, creature)
+    local id = creature and creature:getId()
     for _, instance in pairs(BattleListManager.instances) do
-        if instance.window and instance.window:isVisible() then
-            if creature then
-                -- Setting a new target
-                local battleButton = instance.battleButtons[creature:getId()]
-                if battleButton then
-                    battleButton.isTarget = true
-                    updateBattleButton(battleButton)
-                    foundBattleButton = true
-                end
-            else
-                -- No target (attack cancelled), clear all target flags
-                for _, battleButton in pairs(instance.battleButtons) do
-                    if battleButton.isTarget then
-                        battleButton.isTarget = false
-                        updateBattleButton(battleButton)
-                    end
-                end
+        for entryId, battleButton in pairs(instance.battleButtons) do
+            local marked = entryId == id
+            if (battleButton[flag] or false) ~= marked then
+                battleButton[flag] = marked
+                updateBattleButton(battleButton)
             end
         end
     end
-
-    -- If no battle button was found in any instance, show static square on creature
-    if not foundBattleButton and creature then
-        creature:showStaticSquare(UICreatureButton.getCreatureButtonColors().onTargeted.notHovered)
-    end
-
-    lastCreatureSelected = creature
 end
 
-function onFollow(creature) -- Update battleButton once you're following a target
-    if lastCreatureSelected then
-        lastCreatureSelected:hideStaticSquare()
-        lastCreatureSelected = nil
+function onAttack(creature, oldCreature) -- Update battleButton once you're attacking a target
+    -- (the rings first: a creature need not be in any list)
+    if oldCreature then
+        UICreatureButton.refreshSquare(oldCreature)
     end
+    if creature then
+        UICreatureButton.refreshSquare(creature)
+    end
+    markEntries('isTarget', creature)
+end
 
-    local foundBattleButton = false
-    
-    -- Update all battle list instances
-    for _, instance in pairs(BattleListManager.instances) do
-        if instance.window and instance.window:isVisible() then
-            if creature then
-                local battleButton = creature and instance.battleButtons[creature:getId()] or nil
-                if battleButton then
-                    battleButton.isFollowed = creature and true or false
-                    updateBattleButton(battleButton)
-                    foundBattleButton = true
-                    -- Don't break here - continue to update other instances
-                end
-            else
-                -- No follow (follow cancelled), clear all follow flags
-                for _, battleButton in pairs(instance.battleButtons) do
-                    if battleButton.isFollowed then
-                        battleButton.isFollowed = false
-                        updateBattleButton(battleButton)
-                    end
-                end
-            end
-        end
+function onFollow(creature, oldCreature) -- Update battleButton once you're following a target
+    if oldCreature then
+        UICreatureButton.refreshSquare(oldCreature)
     end
-
-    -- If no battle button was found in any instance, show static square on creature
-    if not foundBattleButton and creature then
-        creature:showStaticSquare(UICreatureButton.getCreatureButtonColors().onFollowed.notHovered)
+    if creature then
+        UICreatureButton.refreshSquare(creature)
     end
-    
-    lastCreatureSelected = creature
+    markEntries('isFollowed', creature)
 end
 
 function onCreatureOutfitChange(creature, outfit, oldOutfit) -- Insert/Remove creature when it becomes visible/invisible
@@ -2353,11 +2308,6 @@ function onCreaturePositionChange(creature, newPos, oldPos) -- Update battleButt
                                         end
                                     elseif newDistance < oldDistance then
                                         battleButton:setVisible(canBeSeen(creature))
-
-                                        if lastCreatureSelected == creature and not battleButton:isVisible() then
-                                            lastCreatureSelected:hideStaticSquare()
-                                            lastCreatureSelected = nil
-                                        end
 
                                         if index > 1 then
                                             for i = index, 2, -1 do
@@ -2671,7 +2621,6 @@ function terminate() -- Terminating the Module (unload)
         mouseWidget = nil
     end
 
-    lastCreatureSelected = nil
 
     battlePanel = nil
     battleButton = nil
