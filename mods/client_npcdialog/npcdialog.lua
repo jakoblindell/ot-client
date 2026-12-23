@@ -99,9 +99,9 @@ local function fitWindow()
         local trade = window:recursiveGetChildById('trade')
         local answerBox = window:recursiveGetChildById('answerBox')
         local function heightWith(offers)
-            trade:getChildById('offers'):setVisible(offers >= OFFERS_LEAST)
-            trade:getChildById('offers'):setHeight(offers)
-            local tradeHeight = columnHeight(trade, TRADE_SPACING, { offers = offers })
+            trade:getChildById('offersBox'):setVisible(offers >= OFFERS_LEAST)
+            trade:getChildById('offersBox'):setHeight(offers)
+            local tradeHeight = columnHeight(trade, TRADE_SPACING, { offersBox = offers })
             return columnHeight(content, CONTENT_SPACING, { trade = tradeHeight }) +
                 window:getPaddingTop() + window:getPaddingBottom() + 4
         end
@@ -119,6 +119,22 @@ local function fitWindow()
         trade:getLayout():update()
         content:getLayout():update()
         window:setHeight(height)
+        -- a list that just became lower must not hide the chosen offer (its
+        -- own height and the bar follow an event later)
+        addEvent(function()
+            if not window then
+                return
+            end
+            local offers = window:recursiveGetChildById('offers')
+            local lower = offers.shownHeight and offers:getHeight() < offers.shownHeight
+            offers.shownHeight = offers:getHeight()
+            offers:updateScrollBars()
+            for _, cell in ipairs(lower and offers:getChildren() or {}) do
+                if cell:isOn() then
+                    offers:ensureChildVisible(cell)
+                end
+            end
+        end)
     end)
 end
 
@@ -344,19 +360,22 @@ local function confirm()
     say(words)
 end
 
-local function renderTrade()
-    local trade = window:recursiveGetChildById('trade')
-    local offers = trade:getChildById('offers')
-    offers:destroyChildren()
-    local list = (dialog[tradeTab] or {})
-    trade:recursiveGetChildById('buyTab'):setOn(tradeTab == 'buy')
-    trade:recursiveGetChildById('buyTab'):setEnabled(#(dialog.buy or {}) > 0)
-    trade:recursiveGetChildById('sellTab'):setOn(tradeTab == 'sell')
-    trade:recursiveGetChildById('sellTab'):setEnabled(#(dialog.sell or {}) > 0)
-    trade:getChildById('money'):setText(dialog.money and string.format('%s: %d gold', tr('You carry'), dialog.money) or '')
-    trade:getChildById('money'):setVisible(dialog.money ~= nil)
-    for _, offer in ipairs(list) do
-        local cell = g_ui.createWidget('NpcOfferCell', offers)
+-- Choosing an offer or buying one shows the same list again: its cells stay,
+-- so it does not jump back to the top
+local function showOffers(list)
+    local offers = window:recursiveGetChildById('offers')
+    local bar = window:recursiveGetChildById('offersScroll')
+    local shop = dialog.id .. tradeTab
+    local place = offers.shop == shop and bar:getValue() or 0
+    offers.shop = shop
+    if offers:getChildCount() ~= #list then
+        offers:destroyChildren()
+        for _ = 1, #list do
+            g_ui.createWidget('NpcOfferCell', offers)
+        end
+    end
+    for index, offer in ipairs(list) do
+        local cell = offers:getChildByIndex(index)
         cell:getChildById('item'):setItemId(offer.item)
         cell:getChildById('price'):setText(shortGold(offer.price))
         cell:setTooltip(string.format('%s: %d gold', offer.name, offer.price))
@@ -368,6 +387,22 @@ local function renderTrade()
             render()
         end
     end
+    -- (the bar knows a new list's length once it is laid out)
+    offers:getLayout():update()
+    offers:updateScrollBars()
+    bar:setValue(place)
+end
+
+local function renderTrade()
+    local trade = window:recursiveGetChildById('trade')
+    local list = (dialog[tradeTab] or {})
+    trade:recursiveGetChildById('buyTab'):setOn(tradeTab == 'buy')
+    trade:recursiveGetChildById('buyTab'):setEnabled(#(dialog.buy or {}) > 0)
+    trade:recursiveGetChildById('sellTab'):setOn(tradeTab == 'sell')
+    trade:recursiveGetChildById('sellTab'):setEnabled(#(dialog.sell or {}) > 0)
+    trade:getChildById('money'):setText(dialog.money and string.format('%s: %d gold', tr('You carry'), dialog.money) or '')
+    trade:getChildById('money'):setVisible(dialog.money ~= nil)
+    showOffers(list)
     updateChosen()
 end
 
@@ -544,6 +579,13 @@ function init()
     g_ui.importStyle('npcdialog')
     window = g_ui.createWidget('NpcDialogWindow', rootWidget)
     window:hide()
+
+    -- the bar only when there is more than fits
+    local offers = window:recursiveGetChildById('offers')
+    offers.onScrollHeightChange = function()
+        local bar = offers.verticalScrollBar
+        bar:setVisible(bar:getMaximum() > 0)
+    end
 
     local trade = window:recursiveGetChildById('trade')
     trade:recursiveGetChildById('buyTab').onClick = function() tradeTab = 'buy'; selected = nil; render() end
