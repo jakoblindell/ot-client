@@ -1,46 +1,49 @@
-testPingPanel < UIWidget
-  size: 50 50
-  padding: 3
-  focusable: false
-  pingImg
-  pingFpsLabel
-
-
-pingImg < UIWidget
-  size: 17 17
-  anchors.centerIn: parent
+PingFpsLabel < UIWidget
+  height: 14
+  text-auto-resize: true
   phantom: true
   focusable: false
-
-pingFpsLabel < UIWidget
-  size: 120 14
-  anchors.top: parent.bottom
-  anchors.centerIn: parent
-  margin-left: 65
-  phantom: true
   font: verdana-11px-rounded
-  focusable: false
 
-
+// In the upper left corner of the game picture (placeAtPicture, topmenu.lua)
 Panel
   anchors.top: parent.top
   anchors.left: parent.left
-  height: 60
-  width: 150
-  margin-top: 35
-  Panel
-    anchors.top: parent.top
-    anchors.left: parent.left
-    anchors.right: parent.right
-    height: 20
-    layout:
-      type: horizontalBox
+  width: 160
+  height: 40
+  phantom: true
+  focusable: false
+  layout:
+    type: verticalBox
+    spacing: 3
 
-  Panel
-    anchors.top: prev.bottom
-    anchors.left: parent.left
-    anchors.right: parent.right
-    margin-top: 5
-    height: 20
-    layout:
-      type: horizontalBox
+  UIWidget
+    id: ping
+    height: 17
+    phantom: true
+    focusable: false
+
+    UIWidget
+      id: image
+      size: 17 17
+      anchors.top: parent.top
+      anchors.left: parent.left
+      phantom: true
+      focusable: false
+
+    PingFpsLabel
+      id: text
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.left: image.right
+      margin-left: 4
+
+  UIWidget
+    id: fps
+    height: 14
+    phantom: true
+    focusable: false
+
+    PingFpsLabel
+      id: text
+      anchors.top: parent.top
+      anchors.left: parent.left
