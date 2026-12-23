@@ -18,7 +18,7 @@ local SAMPLES = {
 }
 local NPC_TALK_RANGE = 3
 
-local pressPosition
+local pressPosition, pressedCreature
 
 local function tileSize(map)
     local dimension = map:getVisibleDimension()
@@ -27,7 +27,7 @@ end
 
 local function creatureOn(map, point)
     local tile = map:getTile(point)
-    local creature = tile and tile:getTopCreature()
+    local creature = map:getCreatureAt(point) or (tile and tile:getTopCreature())
     if creature and creature ~= g_game.getLocalPlayer() then
         return creature
     end
@@ -82,13 +82,14 @@ end
 -- tap was handled; false lets the client walk to the tile.
 function onGameViewTap(map, mousePosition, useThing)
     local position = map:getPosition(mousePosition)
-    local pressed = pressPosition
-    pressPosition = nil
+    local pressed, touched = pressPosition, pressedCreature
+    pressPosition, pressedCreature = nil, nil
     if pressed and not samePosition(map:getPosition(pressed), position) then
         return true -- slid off the tile: cancelled
     end
 
-    local creature = creatureOn(map, mousePosition)
+    -- (the creature under the finger when it came down: the view may have moved)
+    local creature = touched and g_map.getCreatureById(touched:getId()) or creatureOn(map, mousePosition)
     if creature then
         return tapCreature(creature)
     end
@@ -117,6 +118,7 @@ end
 local function onMapPress(map, mousePosition, mouseButton)
     if mouseButton == MouseLeftButton then
         pressPosition = mousePosition
+        pressedCreature = creatureOn(map, mousePosition)
     end
 end
 
