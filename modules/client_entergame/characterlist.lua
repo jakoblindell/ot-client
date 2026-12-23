@@ -530,6 +530,12 @@ function onGameConnectionError(message, code)
     if isReconnecting() or (g_game.isOnline() and modules.client_reconnect and modules.client_reconnect.willReconnect()) then
         return
     end
+    -- The server says nothing more to a dead character, so the connection ends
+    -- by itself: not an error, the character list comes next (onGameEnd)
+    local player = g_game.isOnline() and g_game.getLocalPlayer()
+    if player and player:getHealth() == 0 then
+        return
+    end
     CharacterList.destroyLoadBox()
     local text = translateNetworkError(code, g_game.getProtocolGame() and g_game.getProtocolGame():isConnecting(),
                                        message)
