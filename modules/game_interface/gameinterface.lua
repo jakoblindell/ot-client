@@ -148,6 +148,7 @@ function init()
     gameRootPanel.onGeometryChange = updateStretchShrink
 
     mouseGrabberWidget = gameRootPanel:getChildById('mouseGrabber')
+    mouseGrabberWidget.onMousePress = onMouseGrabberPress
     mouseGrabberWidget.onMouseRelease = onMouseGrabberRelease
 
     bottomSplitter = gameRootPanel:getChildById('bottomSplitter')
@@ -536,6 +537,26 @@ function updateStretchShrink()
     end
 end
 
+-- The creature aimed at counts when the button goes down (see UIGameMap)
+local aimedCreature
+
+function onMouseGrabberPress(self, mousePosition, mouseButton)
+    aimedCreature = nil
+    if mouseButton == MouseLeftButton then
+        local widget = gameRootPanel:recursiveGetChildByPos(mousePosition, false)
+        if widget and widget:getClassName() == 'UIGameMap' then
+            aimedCreature = widget:getCreatureAt(mousePosition, true)
+        end
+    end
+    return false
+end
+
+local function takeAimedCreature()
+    local creature = aimedCreature
+    aimedCreature = nil
+    return creature and g_map.getCreatureById(creature:getId())
+end
+
 function onMouseGrabberRelease(self, mousePosition, mouseButton)
     if selectedThing == nil then
         return false
@@ -565,7 +586,10 @@ end
 function onUseWith(clickedWidget, mousePosition)
     if clickedWidget:getClassName() == 'UIGameMap' then
         local tile = clickedWidget:getTile(mousePosition)
-        if tile then
+        local creature = takeAimedCreature()
+        if creature and (selectedThing:isFluidContainer() or selectedThing:isMultiUse()) then
+            g_game.useWith(selectedThing, creature)
+        elseif tile then
             if selectedThing:isFluidContainer() or selectedThing:isMultiUse() then
                 g_game.useWith(selectedThing, tile:getTopMultiUseThing())
             else
@@ -585,8 +609,9 @@ end
 function onTradeWith(clickedWidget, mousePosition)
     if clickedWidget:getClassName() == 'UIGameMap' then
         local tile = clickedWidget:getTile(mousePosition)
-        if tile then
-            g_game.requestTrade(selectedThing, tile:getTopCreature())
+        local creature = takeAimedCreature() or (tile and tile:getTopCreature())
+        if creature then
+            g_game.requestTrade(selectedThing, creature)
         end
     elseif clickedWidget:getClassName() == 'UICreatureButton' then
         local creature = clickedWidget:getCreature()
@@ -1024,11 +1049,37 @@ function createThingMenu(menuPosition, lookThing, useThing, creatureThing)
     menu:display(menuPosition)
 end
 
+-- Clicking the target again stops the attack, but not the extra clicks of
+-- somebody who clicks a monster several times in a row to be sure
+local EXTRA_CLICK_TIME = 600
+local lastAttackClick = 0
+
+local function attackClicked(creature)
+    local now = g_clock.millis()
+    if g_game.getAttackingCreature() == creature and now - lastAttackClick < EXTRA_CLICK_TIME then
+        lastAttackClick = now
+        return
+    end
+    lastAttackClick = now
+    g_game.attack(creature)
+end
+
 function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, useThing, creatureThing, attackCreature)
     local keyboardModifiers = g_keyboard.getModifiers()
 
     local smartLeftClick = modules.client_options.getOption('smartLeftClick')
     local classicControls = modules.client_options.getOption('classicControl')
+    local onlyGround = false
+
+    -- Classic controls: both buttons look, whichever is let go first
+    if classicControls and not g_platform.isMobile() and
+        ((mouseButton == MouseRightButton and g_mouse.isPressed(MouseLeftButton)) or
+            (mouseButton == MouseLeftButton and g_mouse.isPressed(MouseRightButton))) then
+        if lookThing then
+            g_game.look(lookThing)
+        end
+        return true
+    end
 
     -- Classic controls: right-click on NPC says "hi"
     if creatureThing and creatureThing:isNpc() and mouseButton == MouseRightButton and 
@@ -1143,10 +1194,10 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
 
             -- Handle creature attacks (but not NPCs)
             if attackCreature and attackCreature ~= player and not attackCreature:isNpc() then
-                g_game.attack(attackCreature)
+                attackClicked(attackCreature)
                 return true
             elseif creatureThing and creatureThing ~= player and not creatureThing:isNpc() and autoWalkPos and creatureThing:getPosition().z == autoWalkPos.z then
-                g_game.attack(creatureThing)
+                attackClicked(creatureThing)
                 return true
             elseif useThing then
                 -- Handle interactive items first, without looking at them
@@ -1287,11 +1338,11 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
             return true
         elseif attackCreature and not attackCreature:isNpc() and g_keyboard.isAltPressed() and
             (mouseButton == MouseLeftButton or mouseButton == MouseRightButton) then
-            g_game.attack(attackCreature)
+            attackClicked(attackCreature)
             return true
         elseif creatureThing and not creatureThing:isNpc() and autoWalkPos and creatureThing:getPosition().z == autoWalkPos.z and g_keyboard.isAltPressed() and
             (mouseButton == MouseLeftButton or mouseButton == MouseRightButton) then
-            g_game.attack(creatureThing)
+            attackClicked(creatureThing)
             return true
         end
 
@@ -1299,6 +1350,14 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
     else
         local lootControlMode = modules.client_options.getOption('lootControlMode')
         local player = g_game.getLocalPlayer()
+
+        -- A right-click beside a monster would use the ground there, and the
+        -- server walks the character to what it uses
+        if mouseButton == MouseRightButton and keyboardModifiers == KeyboardNoModifier and
+            UIGameMap.isBareGround(useThing) then
+            useThing = nil
+            onlyGround = not creatureThing and not attackCreature
+        end
 
         -- ###############################
         -- ### MODE 0: LOOT RIGHT CLICK ##
@@ -1321,10 +1380,10 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
                 
                 -- Handle creature attacks (match Smart Left-Click behavior)
                 if attackCreature and attackCreature ~= player then
-                    g_game.attack(attackCreature)
+                    attackClicked(attackCreature)
                     return true
                 elseif creatureThing and creatureThing ~= player and autoWalkPos and creatureThing:getPosition().z == autoWalkPos.z then
-                    g_game.attack(creatureThing)
+                    attackClicked(creatureThing)
                     return true
                 elseif useThing then
                     -- For containers/corpses
@@ -1406,10 +1465,10 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
                 
                 -- Handle creature attacks
                 if attackCreature and attackCreature ~= player then
-                    g_game.attack(attackCreature)
+                    attackClicked(attackCreature)
                     return true
                 elseif creatureThing and creatureThing ~= player and autoWalkPos and creatureThing:getPosition().z == autoWalkPos.z then
-                    g_game.attack(creatureThing)
+                    attackClicked(creatureThing)
                     return true
                 elseif useThing then
                     -- For containers
@@ -1495,10 +1554,10 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
                 
                 -- Handle creature attacks
                 if attackCreature and attackCreature ~= player then
-                    g_game.attack(attackCreature)
+                    attackClicked(attackCreature)
                     return true
                 elseif creatureThing and creatureThing ~= player and autoWalkPos and creatureThing:getPosition().z == autoWalkPos.z then
-                    g_game.attack(creatureThing)
+                    attackClicked(creatureThing)
                     return true
                     -- Use the item if it's a container in inventory or use other items
                 elseif useThing then
@@ -1546,13 +1605,17 @@ function processMouseAction(menuPosition, mouseButton, autoWalkPos, lookThing, u
             return true
         elseif attackCreature and not attackCreature:isNpc() and g_keyboard.isAltPressed() and
             (mouseButton == MouseLeftButton or mouseButton == MouseRightButton) then
-            g_game.attack(attackCreature)
+            attackClicked(attackCreature)
             return true
         elseif creatureThing and not creatureThing:isNpc() and autoWalkPos and creatureThing:getPosition().z == autoWalkPos.z and g_keyboard.isAltPressed() and
             (mouseButton == MouseLeftButton or mouseButton == MouseRightButton) then
-            g_game.attack(creatureThing)
+            attackClicked(creatureThing)
             return true
         end
+    end
+
+    if onlyGround then
+        return false
     end
 
     local player = g_game.getLocalPlayer()
