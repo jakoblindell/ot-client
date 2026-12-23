@@ -284,9 +284,57 @@ local function names(list, nameOf, format, limit)
     return table.concat(parts, ', ')
 end
 
+-- The weight of the item itself: all of a stack, and a bag with what is in it.
+-- Only the server knows what a closed bag holds (extended opcode 106,
+-- ot-server#198); the answer comes through client_tasks.
+local WEIGHT_OPCODE = 106
+-- how long the mouse rests on a bag before the server is asked, and how long
+-- its answer may take (ms) until the card gives the empty bag's weight
+local ASK_AFTER, ANSWER_WITHIN = 60, 1500
+local waiting -- { at = the question, card = the card it is for }
+
+local function setWeight(card, weight, text)
+    card.weight:setText(tr(text or 'Weight: %.2f oz', weight))
+end
+
+local function askWeight(card, item, empty)
+    local position = item:getPosition()
+    local at = position and position.x == 65535 and
+        string.format('%d,%d,%d', position.y, position.y >= 64 and position.z or 0, item:getId())
+    card.weight:setText('')
+    local question = { at = at, card = card }
+    waiting = question
+    if at then
+        scheduleEvent(function()
+            local protocol = g_game.getProtocolGame()
+            if waiting == question and protocol then
+                protocol:sendExtendedOpcode(WEIGHT_OPCODE, 'weight:' .. at)
+            end
+        end, ASK_AFTER)
+    end
+    scheduleEvent(function()
+        if waiting == question then
+            waiting = nil
+            if not card:isDestroyed() then
+                setWeight(card, empty, 'Empty: %.2f oz')
+            end
+        end
+    end, at and ANSWER_WITHIN or 0)
+end
+
+function onItemWeight(answer)
+    if waiting and waiting.at == answer.at and tonumber(answer.w) then
+        local card = waiting.card
+        waiting = nil
+        if not card:isDestroyed() then
+            setWeight(card, answer.w / 100)
+        end
+    end
+end
+
 -- Fills a card (an ItemCard widget) for an item id (and fluid); false when
--- there is nothing to say about it
-function fillCard(card, id, fluid)
+-- there is nothing to say about it. item: the item itself, for its weight.
+function fillCard(card, id, fluid, item)
     local entry = getItem(id)
     if not entry then
         return false
@@ -296,7 +344,14 @@ function fillCard(card, id, fluid)
         card.item:setItemSubType(fluid)
     end
     card.name:setText((entry.n:gsub('^%l', string.upper)))
-    card.weight:setText(entry.w and tr('Weight: %.2f oz', entry.w) or '')
+    waiting = nil
+    if not entry.w then
+        card.weight:setText('')
+    elseif item and item:isContainer() then
+        askWeight(card, item, entry.w)
+    else
+        setWeight(card, entry.w * (item and item:isStackable() and math.max(1, item:getCount()) or 1))
+    end
     card.lines:destroyChildren()
     local function line(icon, text, color)
         local row = g_ui.createWidget('ItemCardLine', card.lines)
@@ -318,7 +373,9 @@ function fillCard(card, id, fluid)
     if entry.t then
         line('battle', (entry.t:gsub('^%l', string.upper)))
     end
-    local trades = fluid and getFluid(id, fluid) or entry
+    -- who trades and drops it: only for the kinds of items staff chose
+    -- (Admin > Library; ot-server#199)
+    local trades = entry.x and {} or fluid and getFluid(id, fluid) or entry
     if trades.sell then
         line('coins', tr('Sell to: %s', names(trades.sell, npcName, function(name, price)
             return name .. ' (' .. short(price) .. ' gp)'
@@ -329,7 +386,7 @@ function fillCard(card, id, fluid)
             return name .. ' (' .. short(price) .. ' gp)'
         end, 2)))
     end
-    if entry.drop then
+    if entry.drop and not entry.x then
         -- (the data gives a rarity, never the drop chance)
         line('drops', tr('Dropped by: %s', names(entry.drop, creatureName, function(name, tier)
             local rarity = data.rarities and data.rarities[tier + 1]
@@ -360,10 +417,11 @@ local function itemOf(widget)
         return nil
     end
     local fluid = item:isFluidContainer() and item:getSubType() > 0 and item:getSubType() or nil
-    return item:getId(), fluid
+    return item:getId(), fluid, item
 end
 
 local function hideCard()
+    waiting = nil
     if hoverCard then
         hoverCard:hide()
     end
@@ -371,12 +429,12 @@ end
 
 -- Desktop: the card next to the item under the mouse
 local function showCardFor(widget)
-    local id, fluid = itemOf(widget)
+    local id, fluid, item = itemOf(widget)
     if not id or not data then
         return hideCard()
     end
     hoverCard = hoverCard or g_ui.createWidget('ItemCard', rootWidget)
-    if not fillCard(hoverCard, id, fluid) then
+    if not fillCard(hoverCard, id, fluid, item) then
         return hideCard()
     end
     local rect = widget:getRect()

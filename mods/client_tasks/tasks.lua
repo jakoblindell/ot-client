@@ -130,6 +130,13 @@ local function onTasks(protocol, opcode, data)
         end
         return
     end
+    -- an item's weight with its contents (client_itemdata, ot-server#198)
+    if type(data.itemWeight) == 'table' then
+        if modules.client_itemdata and modules.client_itemdata.onItemWeight then
+            modules.client_itemdata.onItemWeight(data.itemWeight)
+        end
+        return
+    end
     -- a moment to take a picture of (client_moments, ot-client#25)
     if type(data.moment) == 'table' then
         if modules.client_moments and modules.client_moments.onMoment then
