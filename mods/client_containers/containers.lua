@@ -295,7 +295,7 @@ local function renderTabs()
         local widget = g_ui.createWidget('ContainersTab', row)
         local unseen = tab.ground and tab.container:getId() ~= shown and tab.container:getItemsCount() or 0
         widget:setText(displayName(tab) .. (unseen > 0 and ' (' .. unseen .. ')' or '') .. '  x')
-        widget:setWidth(widget:getTextSize().width + 12)
+        widget:setWidth(widget:getTextSize().width + 16)
         widget:setOn(tab.container:getId() == shown)
         widget:setChecked(tab.ground)
         widget.onMouseRelease = function(self, mousePos, mouseButton)
