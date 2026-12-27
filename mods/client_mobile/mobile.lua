@@ -740,12 +740,9 @@ local function layout()
     map:breakAnchors()
     map:addAnchor(AnchorHorizontalCenter, 'parent', AnchorHorizontalCenter)
     map:addAnchor(AnchorTop, 'parent', AnchorTop)
-    map:setMargin(0)
-    -- (the mobile default crops the view)
-    map:setKeepAspectRatio(true)
-    map:setLimitVisibleRange(false)
-    map:setZoom(11)
-    map:setVisibleDimension({ width = 15, height = 11 })
+    map:setMarginLeft(0)
+    map:setMarginRight(0)
+    map:setMarginBottom(0)
     local available = height - TOOLBAR_HEIGHT
     local statsRow = stats:getHeight() + 12
     local mapWidth, mapHeight, mapTop
@@ -790,14 +787,14 @@ local function layout()
     end
     map:setMarginTop(mapTop)
     map:setSize({ width = mapWidth, height = mapHeight })
-    -- The map is only redrawn in a new place when its size changes too
-    -- (moved alone, it stays drawn where it was): a size change and back
-    addEvent(function()
-        map:setHeight(mapHeight - 1)
-        addEvent(function()
-            map:setHeight(mapHeight)
-        end)
-    end)
+    -- What it shows comes after its place: each of these measures the view
+    -- again where the widget is now. Set while it is elsewhere, the view is
+    -- drawn there until the next change (ot-client#269).
+    -- (the mobile default crops the view)
+    map:setKeepAspectRatio(true)
+    map:setLimitVisibleRange(false)
+    map:setZoom(11)
+    map:setVisibleDimension({ width = 15, height = 11 })
     -- The side columns in landscape
     local side = portrait and width or math.floor((width - mapWidth) / 2)
     moduleColumnWidth = side
