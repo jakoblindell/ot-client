@@ -112,6 +112,10 @@ local function onCharacterList(protocol, characters, account, otui)
     end
 
     CharacterList.create(characters, account, otui)
+    -- a game the page was closed in goes on (client_reconnect)
+    if modules.client_reconnect and modules.client_reconnect.resumeLogin() then
+        return
+    end
     CharacterList.show()
 
     if motdEnabled then
@@ -424,6 +428,13 @@ function EnterGame.showServerList()
     end
 end
 
+-- The login fields hold a login the player asked to remember
+function EnterGame.hasSavedLogin()
+    return enterGame:getChildById('rememberEmailBox'):isChecked() and
+               #enterGame:getChildById('accountNameTextEdit'):getText() > 0 and
+               #enterGame:getChildById('accountPasswordTextEdit'):getText() > 0
+end
+
 function EnterGame.firstShow()
     EnterGame.show()
 
@@ -433,7 +444,9 @@ function EnterGame.firstShow()
     local account = safeDecrypt(serverData.account)
     local password = safeDecrypt(serverData.password)
     local autologin = serverData.autologin == true
-    if #host > 0 and #password > 0 and #account > 0 and autologin then
+    if modules.client_reconnect and modules.client_reconnect.resumeGame() then
+        -- the page was closed during a game: back into it
+    elseif #host > 0 and #password > 0 and #account > 0 and autologin then
         addEvent(function()
             if not g_settings.getBoolean('autologin') then
                 return
@@ -645,6 +658,11 @@ function EnterGame.show()
 
     if loadBox then
         return
+    end
+
+    -- (a login that goes back into a game was cancelled or refused)
+    if modules.client_reconnect and modules.client_reconnect.isResuming() then
+        modules.client_reconnect.forgetGame()
     end
 
     enterGame:show()

@@ -20,8 +20,13 @@
 &ot-gold-dark: #8a6a20
 &ot-gold-text: #2a1e04
 &ot-danger-text: #ffffff
+// A see-through gold over a slot that is ready again
+&ot-gold-flash: #e0b84c66
 &ot-positive: #70d070
 &ot-negative: #e05050
+// Unread messages: from channels and nearby, and private ones
+&ot-unread: #d23030
+&ot-unread-private: #9b3fd6
 &ot-backdrop: #000000a0
 // The line between list rows, and a row under the finger
 &ot-line: #ffffff14
@@ -143,6 +148,30 @@ OtTextBackdrop < UIWidget
   phantom: true
   focusable: false
 
+// How many messages are unread, on a button (OtBadge) or a chat tab
+// (OtBadgeSmall); $on: a private message is among them
+OtBadge < UIWidget
+  size: 24 24
+  image-source: /images/ui/ot/badge
+  image-color: $ot-unread
+  text-align: center
+  font: $ot-font-text
+  color: $ot-text-strong
+  phantom: true
+  focusable: false
+  visible: false
+  $on:
+    image-color: $ot-unread-private
+
+OtBadgeSmall < OtBadge
+  size: 18 18
+  image-source: /images/ui/ot/badge_small
+
+// Something is unread further along (the arrow to tabs that do not fit)
+OtUnreadDot < OtBadge
+  size: 8 8
+  image-source: /images/ui/ot/dot
+
 // --- Buttons ----------------------------------------------------------------
 // Touch-sized (40 high). checked/on = selected: gold edge and gold text.
 
@@ -242,6 +271,20 @@ OtProgress < UIProgressBar
   font: $ot-font-label
   color: $ot-text-strong
   text-align: center
+
+// A slot is ready again: a gold flash over it, shown by fading it out from
+// full opacity. on: a round slot, where the flash is a ring (client_mobile
+// gives it its image)
+OtReadyFlash < UIWidget
+  background-color: $ot-gold-flash
+  border-width: 2
+  border-color: $ot-gold
+  opacity: 0
+  focusable: false
+  phantom: true
+  $on:
+    background-color: alpha
+    border-width: 0
 
 // A value between - and + (OtStepper rows)
 OtValue < Label

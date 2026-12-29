@@ -166,7 +166,7 @@ void DrawPoolManager::addFilledRect(const Rect& dest, const Color& color) const
     getCurrentPool()->add(color, nullptr, DrawPool::DrawMethod{ .type = DrawPool::DrawMethodType::RECT, .dest = dest });
 }
 
-void DrawPoolManager::addFilledTriangle(const Point& a, const Point& b, const Point& c, const Color& color) const
+void DrawPoolManager::addFilledTriangle(const PointF& a, const PointF& b, const PointF& c, const Color& color) const
 {
     if (a == b || a == c || b == c) {
         getCurrentPool()->resetOnlyOnceParameters();

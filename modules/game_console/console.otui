@@ -153,6 +153,13 @@ ConsoleTabBarPanel < MoveableTabBarPanel
     margin-right: 4
     margin-bottom: 4
 
+// Unread messages on the button that shows a hidden chat
+ChatButtonBadge < OtBadge
+  anchors.top: parent.top
+  anchors.right: parent.right
+  margin-top: -10
+  margin-right: -10
+
 ConsoleTabBarButton < UIButton
   size: 96 18
   image-source: /images/ui/console_button
@@ -167,14 +174,24 @@ ConsoleTabBarButton < UIButton
   padding-left: 20
   padding-right: 20
   &tabWidth: 95
+  &textRoom: 42
 
   $checked:
     image-clip: 0 0 96 18
     color: #dfdfdfff
 
+  // (something new in it)
   $on !checked:
     image-clip: 0 18 96 18
-    color: #7f7f7fff
+    color: $ot-text-strong
+
+  // How many messages are unread
+  OtBadgeSmall
+    id: unread
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    // (in the tab's padding, beside the name)
+    margin-right: -17
 
 Panel
   id: consolePanel
@@ -267,6 +284,11 @@ Panel
     $pressed !disabled:
       image-clip: 18 0 18 18
 
+    OtUnreadDot
+      id: unread
+      anchors.top: parent.top
+      anchors.right: parent.right
+
   TabButton
     id: nextChannelButton
     image-source: /images/ui/console_flash_right
@@ -288,6 +310,11 @@ Panel
 
     $pressed !disabled:
       image-clip: 18 0 18 18
+
+    OtUnreadDot
+      id: unread
+      anchors.top: parent.top
+      anchors.left: parent.left
 
   TabButton
     id: extendedViewDraggable

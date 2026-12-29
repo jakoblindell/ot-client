@@ -147,5 +147,13 @@ node gallery.js --bundle <folder> --pages touch --devices phone-big   # a subset
 `out/summary.md` says what was found; the exit code is 1 when the check
 would fail.
 
+## When a page fails to load
+
+The summary shows the last lines the client logged and whether the page still
+answered. When the browser itself crashed, the page is taken once more in a
+new tab and listed under "Browser crashed, taken again"; a second crash fails
+the check. Playwright 1.56's WebKit for Linux crashed about once in 600 pages
+(ot-client#289); if such lines come back after an upgrade, look there first.
+
 The browser build folder holds `otclient.html`, `.js`, `.wasm` and `.data`
 (the Web Build artifact, or `bin/` of a local build).

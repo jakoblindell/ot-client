@@ -585,6 +585,17 @@
         },
         preRun: [
           function () {
+            // One page of a browser at a time may take up a game that was cut
+            // off (client_reconnect, ot-client#286): they share the saved
+            // files, and a second tab would log the first one's character
+            // in. The browser frees the lock when it ends the page.
+            if (navigator.locks) {
+              navigator.locks.request("otclient-game", function () {
+                window.otclientConfig = window.otclientConfig || {};
+                window.otclientConfig.ownsGame = "1";
+                return new Promise(function () {});
+              }).catch(function () {});
+            }
             addRunDependency("syncfs");
             if (!FS.analyzePath("/user").exists) FS.mkdir("/user");
             var saved = savedFiles();

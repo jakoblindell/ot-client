@@ -47,10 +47,15 @@ public:
     void setPercentReverse(bool percentReverse);
     bool isPercentReverse() const { return m_percentReverse; }
 
+    // the sweep stays inside the circle that fits the widget
+    void setRound(bool round);
+    bool isRound() const { return m_round; }
+
 protected:
     void onStyleApply(std::string_view styleName, const OTMLNodePtr& styleNode) override;
 
 private:
+    void drawRoundProgress(const Rect& rect) const;
     void scheduleNextUpdate();
     void updateProgress();
     void updateProgressText(uint32_t remainingTimeMs);
@@ -64,4 +69,5 @@ private:
     bool m_showProgress{ true };
     bool m_running{ false };
     bool m_percentReverse{ false };
+    bool m_round{ false };
 };

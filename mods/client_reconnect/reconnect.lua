@@ -157,6 +157,27 @@ local function stop(newState, message)
     updateOverlay()
 end
 
+-- The page was closed during a game (resume.lua) and the account is logged in
+-- again: enter the game with the same character, with the same retries as
+-- after a dropped connection. Returns whether it does.
+function resumeLogin()
+    local info = resumeCharacter()
+    if not info then
+        return false
+    end
+    G.lastLogin = info
+    login = {
+        account = G.account,
+        password = G.password,
+        token = G.authenticatorToken,
+        sessionKey = G.sessionKey,
+        info = info,
+    }
+    attempt = 1
+    startAttempt()
+    return true
+end
+
 function reconnectNow()
     if state == 'waiting' then
         nextAttemptAt = g_clock.millis()
@@ -170,6 +191,7 @@ end
 
 function backToLogin()
     stop('idle')
+    forgetGame()
     restore = nil
     if g_game.getProtocolGame() and not g_game.isOnline() then
         g_game.dropConnection()
@@ -199,9 +221,13 @@ local function tick()
     lastTick = now
     local networkOnline, pageVisible = g_platform.isNetworkOnline(), g_platform.isPageVisible()
     local cameBack = resumed or (networkOnline and not wasNetworkOnline) or (pageVisible and not wasPageVisible)
+    local wentAway = wasPageVisible and not pageVisible
     wasNetworkOnline, wasPageVisible = networkOnline, pageVisible
     if cameBack then
         silenceGraceUntil = now + 5000
+    end
+    if wentAway then
+        noteGame()
     end
 
     if state == 'idle' then
@@ -257,10 +283,15 @@ local function onGameStart()
         -- the creatures arrive with the first map packets
         scheduleEvent(restoreTargets, 300)
     end
+    startNotes()
 end
 
 local function onGameEnd()
-    if state ~= 'idle' or not willReconnect() then
+    if state ~= 'idle' then
+        return
+    end
+    if not willReconnect() then
+        forgetGame()
         return
     end
     local attacking, following = g_game.getAttackingCreature(), g_game.getFollowingCreature()
