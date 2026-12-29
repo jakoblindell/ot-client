@@ -660,6 +660,13 @@ void BrowserWindow::handleFocusCallback(int eventType, const EmscriptenFocusEven
 
 void BrowserWindow::swapBuffers() {
     // emscripten_webgl_commit_frame(); // removed to improve performance (reduce CPU overhead)
+
+    // the page takes its "Loading..." away (browser/shell.html)
+    static bool firstFrame = true;
+    if (firstFrame) {
+        firstFrame = false;
+        MAIN_THREAD_ASYNC_EM_ASM({ if (window.otFirstFrame) window.otFirstFrame(); });
+    }
 }
 
 void BrowserWindow::setVerticalSync(bool enable) {
