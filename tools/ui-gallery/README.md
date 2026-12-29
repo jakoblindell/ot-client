@@ -8,7 +8,7 @@ with saved baseline images on every pull request (ot-client#70).
   components instead of the login, then logs `[gallery] ready <page>`.
   Without that setting the mod does nothing.
 - **The script** (`gallery.js`) serves a browser build, opens every page on
-  every device in headless Chromium and saves a screenshot. It compares each
+  every device in a headless browser and saves a screenshot. It compares each
   one with `baseline/` and writes `report.html`, a grid of pages by
   devices. Changed pages show the new image, the baseline and a diff (red).
 
@@ -65,11 +65,18 @@ Devices:
 | `phone-small` | 667×375 | 2 | |
 | `phone-big` | 932×430 | 3 | |
 | `phone-big-sharp` | 932×430 | 3 | Sharpness High |
-| `tablet` | 1180×820 | 2 | |
-| `iphone-portrait` | 393×660 | 3 | iPhone in portrait (the page area under Safari's toolbars) |
-| `iphone-rotated` | 393×660 → 852×375 | 3 | opened in portrait, turned to landscape before the screenshot |
+| `tablet` | 1180×820 | 2 | iPad, WebKit |
+| `iphone-portrait` | 393×660 | 3 | WebKit, iPhone in portrait (the page area under Safari's toolbars) |
+| `iphone-rotated` | 393×660 → 852×375 | 3 | WebKit, opened in portrait, turned to landscape before the screenshot |
 | `desktop` | 1366×768 | 1 | |
 | `desktop-scale-1.5` | 1366×768 | 1 | interface scale 1.5 |
+
+WebKit is Safari's engine, which every browser on an iPhone or iPad uses
+(Chrome too); the other devices run in Chromium. WebKit on Linux can't draw
+WebGL from a worker, as the client does, so the page draws for it:
+[`tests/browser/lib/webkit-gl.js`](../../tests/browser/lib/webkit-gl.js). The
+page, its sizes and touches are Safari's, the graphics card and Safari's own
+toolbars are not: a real iPhone stays the final check.
 
 The keyboard pages set `keyboardVisibleTop/Bottom` the way the page does
 while the keyboard is open (`browser/shell.html`), for a keyboard 300 px high

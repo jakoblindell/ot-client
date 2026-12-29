@@ -314,3 +314,52 @@ CharacterOutfit < UIWidget
     margin-top: 8
     width: 180
     !text: tr('Change outfit')
+
+// The Party page (party.lua, ot-client#279) ------------------------------------
+
+PartyPage < UIWidget
+  layout:
+    type: verticalBox
+    fit-children: true
+
+// Whether the party shares: green when it does
+PartySharing < OtText
+  color: $ot-text-strong
+  $on:
+    color: $ot-positive
+
+// A name, on the right the level, and below what keeps the party from sharing
+// (on: there is something)
+PartyMember < UIWidget
+  height: 34
+  border-width-bottom: 1
+  border-color-bottom: $ot-line
+  $on:
+    height: 52
+
+  OtLabel
+    id: name
+    anchors.left: parent.left
+    anchors.top: parent.top
+    margin-left: 4
+    margin-top: 9
+    text-auto-resize: true
+
+  Label
+    id: level
+    anchors.right: parent.right
+    anchors.top: name.top
+    margin-right: 6
+    font: $ot-font-label
+    color: $ot-text-strong
+    text-auto-resize: true
+
+  Label
+    id: problem
+    anchors.left: name.left
+    anchors.top: name.bottom
+    margin-top: 4
+    font: $ot-font-text
+    color: $ot-negative
+    text-auto-resize: true
+    visible: false

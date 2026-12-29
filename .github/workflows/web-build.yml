@@ -47,19 +47,37 @@ jobs:
           cat data/build.json
 
       # vcpkg's built libraries (abseil, protobuf, openal, ...): built once and
-      # kept, so a build only compiles the client (ot-client#87). A new key
-      # when the versions, the compiler or our triplets/ports change; older
-      # caches still give every library that did not change.
+      # kept, so a build only compiles the client (ot-client#87). vcpkg itself
+      # checks what still fits (its ABI hashes: versions, flags, compilers) and
+      # builds the rest again. The key is the libraries' names and hashes, so
+      # they are saved again whenever one was built: also when only Ubuntu's
+      # compiler changed, which no file here shows (ot-client#275). The newest
+      # save is restored (by the prefix: "newest" itself never exists).
       - name: Restore built libraries
-        uses: actions/cache@v4
+        id: libraries
+        uses: actions/cache/restore@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-wasm-${{ hashFiles('vcpkg.json', 'Dockerfile.browser', 'browser/triplets/**', 'browser/overlay-ports/**') }}
+          key: vcpkg-wasm-libs-newest
           restore-keys: |
-            vcpkg-wasm-
+            vcpkg-wasm-libs-
 
       - name: Build browser bundle with Docker
         run: bash Dockerfile.browser.sh
+
+      - name: Check for newly built libraries
+        id: built
+        run: |
+          key="vcpkg-wasm-libs-$(cd vcpkg-cache && find . -name '*.zip' | LC_ALL=C sort | sha256sum | cut -c1-32)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          grep -ohE 'Restored [0-9]+ package\(s\)' "$BUILD_LOG" | head -1 || true
+
+      - name: Save built libraries
+        if: steps.built.outputs.key != steps.libraries.outputs.cache-matched-key
+        uses: actions/cache/save@v4
+        with:
+          path: vcpkg-cache
+          key: ${{ steps.built.outputs.key }}
 
       - name: Write version.json
         run: cp data/build.json "$OUTPUT_DIR/version.json"
@@ -130,11 +148,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install Playwright and Chromium
+      # (WebKit is Safari's engine: the iPhone and iPad pages)
+      - name: Install Playwright, Chromium and WebKit
         working-directory: tools/ui-gallery
         run: |
           npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
 
       - name: Take and compare screenshots
         id: shots
@@ -253,6 +272,17 @@ jobs:
       - name: Real client tests
         working-directory: tests/browser
         run: node run.js --bundle ../../build-emscripten-web --suite bundle
+
+      # Safari's engine, which every browser on an iPhone uses (ot-client#102)
+      - name: Install WebKit
+        if: always() && steps.chromium.outcome == 'success'
+        working-directory: tests/browser
+        run: npx playwright install --with-deps webkit
+
+      - name: Real client tests in WebKit
+        if: always() && steps.chromium.outcome == 'success'
+        working-directory: tests/browser
+        run: node run.js --bundle ../../build-emscripten-web --suite bundle --browser webkit
 
   publish:
     name: Publish pre-release

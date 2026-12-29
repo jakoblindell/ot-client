@@ -177,10 +177,20 @@ static float wantedPixelRatio(float device, float maxRatio) {
     return std::max(1.f, std::min(device, maxRatio));
 }
 
+static bool isCurrentContextLost() {
+    return EM_ASM_INT({
+        var context = GL.currentContext;
+        return context && context.GLctx && context.GLctx.isContextLost() ? 1 : 0;
+    }) == 1;
+}
+
 void BrowserWindow::applyCanvasSize(bool force) {
     // A canvas cannot be resized while its GL context is lost (Emscripten
-    // reads the context's viewport): done when the context is back
-    if (g_graphics.isContextLost()) {
+    // reads the context's viewport): done when the context is back.
+    // A phone loses it and resizes the page at the same moment, coming back
+    // to it: the context itself is asked, poll() may not know yet
+    // (ot-client#270).
+    if (g_graphics.isContextLost() || isCurrentContextLost()) {
         m_canvasSizePending = true;
         return;
     }

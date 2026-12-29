@@ -30,4 +30,14 @@ docker cp otclient-web-cache:/workspace/vcpkg-cache vcpkg-cache.new
 docker rm otclient-web-cache
 rm -rf "${VCPKG_CACHE_DIR}"
 mv vcpkg-cache.new "${VCPKG_CACHE_DIR}"
+
+# Keep only the libraries this build used (vcpkg names each file after the
+# package's ABI hash and logs it): old versions would pile up in the cache
+grep -oE 'package ABI: [0-9a-f]{64}' "${BUILD_LOG}" | cut -d' ' -f3 | sort -u > vcpkg-cache.used || true
+if [ -s vcpkg-cache.used ]; then
+	find "${VCPKG_CACHE_DIR}" -name '*.zip' | while read -r file; do
+		grep -qx "$(basename "${file}" .zip)" vcpkg-cache.used || rm -f "${file}"
+	done
+fi
+rm -f vcpkg-cache.used
 du -sh "${VCPKG_CACHE_DIR}" || true

@@ -28,7 +28,8 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const playwright = require(process.env.PW_MODULE || 'playwright');
+const { withWebGL } = require('../../tests/browser/lib/webkit-gl');
 
 // Pages with keyboard: true (G.page in the client) are shown with the
 // on-screen keyboard open, on touch devices only: the page tells the game
@@ -41,6 +42,8 @@ const { chromium } = require(process.env.PW_MODULE || 'playwright');
 // running client). mobile: the touch layout (chosen from the user agent).
 // config: extra window.otclientConfig settings. rotateTo: the screen size
 // the page is resized to once it is ready, before the screenshot.
+// engine: 'webkit' is Safari's, which every browser on an iPhone or iPad
+// uses (Chrome too); without it the device runs in Chromium.
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
 const IPAD = 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -48,10 +51,10 @@ const DEVICES = [
     { name: 'phone-small', width: 667, height: 375, ratio: 2, mobile: true, ua: ANDROID },
     { name: 'phone-big', width: 932, height: 430, ratio: 3, mobile: true, ua: ANDROID },
     { name: 'phone-big-sharp', width: 932, height: 430, ratio: 3, mobile: true, ua: ANDROID, config: { sharpness: 2 } },
-    { name: 'tablet', width: 1180, height: 820, ratio: 2, mobile: true, ua: IPAD },
+    { name: 'tablet', engine: 'webkit', width: 1180, height: 820, ratio: 2, mobile: true, ua: IPAD },
     // iPhone 15 Pro, the page area under Safari's toolbars
-    { name: 'iphone-portrait', width: 393, height: 660, ratio: 3, mobile: true, ua: IPHONE },
-    { name: 'iphone-rotated', width: 393, height: 660, ratio: 3, mobile: true, ua: IPHONE, rotateTo: { width: 852, height: 375 } },
+    { name: 'iphone-portrait', engine: 'webkit', width: 393, height: 660, ratio: 3, mobile: true, ua: IPHONE },
+    { name: 'iphone-rotated', engine: 'webkit', width: 393, height: 660, ratio: 3, mobile: true, ua: IPHONE, rotateTo: { width: 852, height: 375 } },
     { name: 'desktop', width: 1366, height: 768, ratio: 1, mobile: false },
     { name: 'desktop-scale-1.5', width: 1366, height: 768, ratio: 1, mobile: false, config: { galleryHudScale: 1.5 } },
 ];
@@ -80,8 +83,10 @@ function parseArgs(argv) {
 }
 
 // A static server for the bundle, with the headers threads need
-// (SharedArrayBuffer: cross-origin isolation)
-function serve(dir) {
+// (SharedArrayBuffer: cross-origin isolation). forWebkit: with WebGL for
+// Playwright's WebKit (tests/browser/lib/webkit-gl.js)
+function serve(dir, forWebkit) {
+    const engine = forWebkit ? withWebGL(path.join(dir, 'otclient.js')) : null;
     const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.data': 'application/octet-stream' };
     const server = http.createServer((req, res) => {
         const url = decodeURIComponent(req.url.split('?')[0]);
@@ -96,6 +101,7 @@ function serve(dir) {
             'Cross-Origin-Embedder-Policy': 'require-corp',
             'Cache-Control': 'max-age=3600',
         });
+        if (engine && url === '/otclient.js') return res.end(engine);
         fs.createReadStream(file).pipe(res);
     });
     return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
@@ -184,6 +190,12 @@ async function capture(context, base, device, page, file, clipped) {
         if (device.rotateTo) {
             await tab.setViewportSize(device.rotateTo);
             await tab.waitForTimeout(1500);
+        }
+        if (device.engine === 'webkit') {
+            // (WebKit draws in software and slower than the client goes on:
+            // the page is on the screen a few frames after "ready")
+            const frames = await tab.evaluate(() => window.webglFrames);
+            await tab.waitForFunction((n) => window.webglFrames >= n, frames + 5, { timeout: 30000 });
         }
         await tab.waitForTimeout(300);
         await tab.screenshot({ path: file });
@@ -333,9 +345,12 @@ async function main() {
 
     const server = await serve(path.resolve(args.bundle));
     const base = `http://127.0.0.1:${server.address().port}`;
-    const browser = await chromium.launch({
+    // (software WebGL: the client draws with WebGL 2)
+    const browser = await playwright.chromium.launch({
         args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
     });
+    const webkit = devices.some((d) => d.engine === 'webkit') ? await playwright.webkit.launch() : null;
+    const webkitServer = webkit ? await serve(path.resolve(args.bundle), true) : null;
     const results = {};
     const s = { pages: 0, devices: devices.length, same: [], changed: [], added: [], errors: [], missing: [], newFindings: [], knownFindings: [], failures: 0 };
     const findings = [];
@@ -359,7 +374,9 @@ async function main() {
         s.pages = pages.length;
         console.log(`pages: ${pages.map((p) => p.name).join(', ')}`);
         for (const device of devices) {
-            const context = await browser.newContext({
+            const inWebkit = device.engine === 'webkit';
+            const deviceBase = inWebkit ? `http://127.0.0.1:${webkitServer.address().port}` : base;
+            const context = await (inWebkit ? webkit : browser).newContext({
                 viewport: { width: device.width, height: device.height },
                 deviceScaleFactor: device.ratio,
                 isMobile: device.mobile,
@@ -375,7 +392,7 @@ async function main() {
                 const name = `${device.name}--${page.name}.png`;
                 const file = path.join(outDir, 'new', name);
                 const clipped = [];
-                const error = await capture(context, base, device, page, file, clipped);
+                const error = await capture(context, deviceBase, device, page, file, clipped);
                 const baseline = path.join(baselineDir, name);
                 let r;
                 if (error) {
@@ -426,6 +443,10 @@ async function main() {
     } finally {
         await browser.close();
         server.close();
+        if (webkit) {
+            await webkit.close();
+            webkitServer.close();
+        }
     }
 
     // Baseline images of pages that are not in this run: a page that is

@@ -174,10 +174,21 @@ local function findTab(id)
     end
 end
 
--- Equipment as a piece (#124): the slots in two rows of five, touching
+-- Equipment as a piece (#124, #273): as on desktop, the slots in the shape of
+-- the character with Soul and Cap in the corners, and beside them the fight
+-- mode, chase and secure buttons, bigger than a mouse needs.
+-- Column by column: how much lower than the helmet it starts, and its slots
+local EQUIPMENT_COLUMNS = {
+    { top = 15, 'amulet', 'sword', 'ring', 'soulPanel' },
+    { top = 0, 'helmet', 'armor', 'legs', 'boots' },
+    { top = 15, 'backpack', 'shield', 'tools', 'capacityPanel' },
+}
+local EQUIPMENT_GAP = 3
+local EQUIPMENT_MODE_COLUMNS = { { 'attack', 'balanced', 'defense' }, { 'standPosture', 'followPosture', 'pvp' } }
+-- Where that is too tall for the areas beside the game view (a browser's
+-- bars take a part of the screen): the slots in two rows of five, touching
 -- (compact, see docs/design-language.md), Cap and Soul under them and the
--- fight mode, chase and secure buttons in a row at the bottom. Sized to
--- fit the strip above the game view.
+-- buttons in a row at the bottom.
 local EQUIPMENT_ROWS = {
     { 'helmet', 'amulet', 'backpack', 'armor', 'sword' },
     { 'shield', 'legs', 'ring', 'tools', 'boots' },
@@ -194,6 +205,7 @@ local EQUIPMENT_ICONS = {
 local EQUIPMENT_PADDING = 4
 local EQUIPMENT_LINE = 16 -- the Cap and Soul row
 local EQUIPMENT_BUTTON = 20
+local EQUIPMENT_FRAME = 17 -- the piece around it: its title bar and edges
 
 local function place(widget, x, y)
     widget:breakAnchors()
@@ -204,13 +216,42 @@ local function place(widget, x, y)
     widget:setMarginLeft(x)
 end
 
-local function compactEquipment()
-    local inventory = gameInterface().getRootPanel():recursiveGetChildById('maininventorypanel')
-    local slots = inventory and inventory:getChildById('onPanel')
-    if not slots or inventory.compact then
+-- Soul and Cap: a label over its number (on two lines), or beside it
+local function placeEquipmentNumber(box, twoLines)
+    local children = box:getChildren()
+    local title, value = children[1], children[2]
+    if not title or not value then
         return
     end
-    inventory.compact = true
+    title:breakAnchors()
+    title:setMargin(0)
+    value:breakAnchors()
+    value:setMargin(0)
+    -- (each as big as its text: a label is taller, and its text sits at the top)
+    for _, label in ipairs({ title, value }) do
+        label:setTextAlign(AlignCenter)
+        label:setTextAutoResize(true)
+    end
+    if twoLines then
+        title:addAnchor(AnchorHorizontalCenter, 'parent', AnchorHorizontalCenter)
+        title:addAnchor(AnchorTop, 'parent', AnchorTop)
+        title:setMarginTop(1)
+        value:addAnchor(AnchorHorizontalCenter, 'parent', AnchorHorizontalCenter)
+        value:addAnchor(AnchorBottom, 'parent', AnchorBottom)
+    else
+        title:addAnchor(AnchorLeft, 'parent', AnchorLeft)
+        title:addAnchor(AnchorVerticalCenter, 'parent', AnchorVerticalCenter)
+        title:setMarginLeft(4)
+        value:addAnchor(AnchorRight, 'parent', AnchorRight)
+        value:addAnchor(AnchorVerticalCenter, 'parent', AnchorVerticalCenter)
+        value:setMarginRight(4)
+    end
+end
+
+-- The inventory's widgets the phone does not use, and the look of its
+-- buttons in the icon set (#28): white, gold for the one chosen (the
+-- inventory disables the chosen mode; the secure button is checked when on)
+local function styleEquipment(inventory, slots)
     -- (the large view: the small one shows nothing but conditions)
     inventory:setOn(true)
     local offPanel = inventory:getChildById('offPanel')
@@ -226,8 +267,63 @@ local function compactEquipment()
             widget:setWidth(0)
         end
     end
-    local first = slots:getChildById('helmet')
-    local cell = first and first:getWidth() or 34
+    for _, id in ipairs(EQUIPMENT_MODES) do
+        local button = slots:getChildById(id)
+        if button then
+            local path = '/images/ui/ot/icons/' .. EQUIPMENT_ICONS[id]
+            local chosen = { ['icon-source'] = path .. '_on', ['border-color'] = '#e0b84c' }
+            button:mergeStyle({
+                ['image-source'] = '', ['background-color'] = '#1c1c1c', ['border-width'] = 1,
+                ['border-color'] = '#555555', ['icon-source'] = path, ['icon-size'] = '16 16', ['icon-align'] = 'center',
+                ['$pressed'] = { ['image-source'] = '' }, ['$disabled'] = chosen, ['$checked'] = chosen,
+            })
+        end
+    end
+end
+
+-- As on desktop. Returns the height.
+local function desktopEquipment(slots, cell)
+    local x0, y0 = EQUIPMENT_PADDING, EQUIPMENT_PADDING
+    local step = cell + EQUIPMENT_GAP
+    local height = 4 * step - EQUIPMENT_GAP
+    for column, ids in ipairs(EQUIPMENT_COLUMNS) do
+        for row, id in ipairs(ids) do
+            local widget = slots:getChildById(id)
+            if widget then
+                local top = ids.top + (row - 1) * step
+                place(widget, x0 + (column - 1) * step, y0 + top)
+                if id == 'soulPanel' or id == 'capacityPanel' then
+                    widget:setSize({ width = cell, height = height - top })
+                    placeEquipmentNumber(widget, true)
+                end
+            end
+        end
+    end
+    -- the buttons in the rest of the width, and under them the status
+    -- symbols (hungry, poisoned, in a fight, ...), beside Cap
+    local left = x0 + 3 * step + 1
+    local room = x0 + 5 * cell - left
+    local buttonWidth = math.floor((room - EQUIPMENT_GAP) / 2)
+    local symbolsTop = EQUIPMENT_COLUMNS[1].top + 3 * step
+    local buttonHeight = math.floor((symbolsTop - 3 * EQUIPMENT_GAP) / 3)
+    for column, ids in ipairs(EQUIPMENT_MODE_COLUMNS) do
+        for row, id in ipairs(ids) do
+            local button = slots:getChildById(id)
+            if button then
+                place(button, left + (column - 1) * (buttonWidth + EQUIPMENT_GAP), y0 + (row - 1) * (buttonHeight + EQUIPMENT_GAP))
+                button:setSize({ width = buttonWidth, height = buttonHeight })
+            end
+        end
+    end
+    local symbols = slots:getChildById('icons')
+    if symbols then
+        place(symbols, left, y0 + symbolsTop)
+        symbols:setSize({ width = room, height = height - symbolsTop })
+    end
+    return y0 + height + EQUIPMENT_PADDING
+end
+
+local function compactEquipment(slots, cell)
     local x0, y = EQUIPMENT_PADDING, EQUIPMENT_PADDING
     for _, row in ipairs(EQUIPMENT_ROWS) do
         for column, id in ipairs(row) do
@@ -254,26 +350,10 @@ local function compactEquipment()
         if box then
             place(box, x0 + (index - 1) * (capWidth + 2), y)
             box:setSize({ width = index == 1 and capWidth or soulWidth, height = EQUIPMENT_LINE })
-            local children = box:getChildren()
-            local title, value = children[1], children[2]
-            if title and value then
-                title:breakAnchors()
-                title:setMargin(0)
-                title:addAnchor(AnchorLeft, 'parent', AnchorLeft)
-                title:addAnchor(AnchorVerticalCenter, 'parent', AnchorVerticalCenter)
-                title:setMarginLeft(4)
-                value:breakAnchors()
-                value:setMargin(0)
-                value:addAnchor(AnchorRight, 'parent', AnchorRight)
-                value:addAnchor(AnchorVerticalCenter, 'parent', AnchorVerticalCenter)
-                value:setMarginRight(4)
-            end
+            placeEquipmentNumber(box, false)
         end
     end
     y = y + EQUIPMENT_LINE + 3
-    -- the fight mode, chase and secure buttons in the icon set (#28): white,
-    -- gold for the one chosen (the inventory disables the chosen mode; the
-    -- secure button is checked when on)
     local x = x0
     for _, id in ipairs(EQUIPMENT_MODES) do
         local button = slots:getChildById(id)
@@ -281,20 +361,39 @@ local function compactEquipment()
             place(button, x, y)
             button:setSize({ width = EQUIPMENT_BUTTON + 4, height = EQUIPMENT_BUTTON })
             x = x + EQUIPMENT_BUTTON + 4 + 2
-            local path = '/images/ui/ot/icons/' .. EQUIPMENT_ICONS[id]
-            local chosen = { ['icon-source'] = path .. '_on', ['border-color'] = '#e0b84c' }
-            button:mergeStyle({
-                ['image-source'] = '', ['background-color'] = '#1c1c1c', ['border-width'] = 1,
-                ['border-color'] = '#555555', ['icon-source'] = path, ['icon-size'] = '16 16', ['icon-align'] = 'center',
-                ['$pressed'] = { ['image-source'] = '' }, ['$disabled'] = chosen, ['$checked'] = chosen,
-            })
         end
     end
-    y = y + EQUIPMENT_BUTTON + EQUIPMENT_PADDING
-    inventory.panelHeight = y
-    inventory.mobileWidth = width + 2 * EQUIPMENT_PADDING
-    inventory:mergeStyle({ ['$on'] = { height = y }, ['$!on'] = { height = y } })
-    inventory:setHeight(y)
+    return y + EQUIPMENT_BUTTON + EQUIPMENT_PADDING
+end
+
+-- regions: the free areas beside the game view (as for placePanels)
+local function layoutEquipment(regions)
+    local inventory = gameInterface().getRootPanel():recursiveGetChildById('maininventorypanel')
+    local slots = inventory and inventory:getChildById('onPanel')
+    if not slots then
+        return
+    end
+    local first = slots:getChildById('helmet')
+    local cell = first and first:getWidth() or 34
+    local needed = 4 * cell + 3 * EQUIPMENT_GAP + 2 * EQUIPMENT_PADDING + EQUIPMENT_FRAME
+    local shape = 'compact'
+    for _, region in ipairs(regions) do
+        if region.height >= needed then
+            shape = 'desktop'
+        end
+    end
+    if inventory.mobileShape == shape then
+        return
+    end
+    if not inventory.mobileShape then
+        styleEquipment(inventory, slots)
+    end
+    inventory.mobileShape = shape
+    local height = shape == 'desktop' and desktopEquipment(slots, cell) or compactEquipment(slots, cell)
+    inventory.panelHeight = height
+    inventory.mobileWidth = 5 * cell + 2 * EQUIPMENT_PADDING
+    inventory:mergeStyle({ ['$on'] = { height = height }, ['$!on'] = { height = height } })
+    inventory:setHeight(height)
 end
 
 -- The bottom bar: a panel's button is boxed while the panel is on the
@@ -699,7 +798,7 @@ local SIDE_PANEL_WIDTH = 176
 LANDSCAPE_PANEL_ROOM = 140
 -- Portrait: the strip above the game view for panels, and the least the
 -- joystick and hotbar below it keep
-local PORTRAIT_STRIP = 140
+local PORTRAIT_STRIP = 174
 local PORTRAIT_CONTROLS = 150
 local PANEL_MARGIN = 2
 
@@ -753,12 +852,9 @@ local function layout()
     map:breakAnchors()
     map:addAnchor(AnchorHorizontalCenter, 'parent', AnchorHorizontalCenter)
     map:addAnchor(AnchorTop, 'parent', AnchorTop)
-    map:setMargin(0)
-    -- (the mobile default crops the view)
-    map:setKeepAspectRatio(true)
-    map:setLimitVisibleRange(false)
-    map:setZoom(11)
-    map:setVisibleDimension({ width = 15, height = 11 })
+    map:setMarginLeft(0)
+    map:setMarginRight(0)
+    map:setMarginBottom(0)
     local available = height - TOOLBAR_HEIGHT
     local statsRow = stats:getHeight() + 12
     local mapWidth, mapHeight, mapTop
@@ -803,14 +899,14 @@ local function layout()
     end
     map:setMarginTop(mapTop)
     map:setSize({ width = mapWidth, height = mapHeight })
-    -- The map is only redrawn in a new place when its size changes too
-    -- (moved alone, it stays drawn where it was): a size change and back
-    addEvent(function()
-        map:setHeight(mapHeight - 1)
-        addEvent(function()
-            map:setHeight(mapHeight)
-        end)
-    end)
+    -- What it shows comes after its place: each of these measures the view
+    -- again where the widget is now. Set while it is elsewhere, the view is
+    -- drawn there until the next change (ot-client#269).
+    -- (the mobile default crops the view)
+    map:setKeepAspectRatio(true)
+    map:setLimitVisibleRange(false)
+    map:setZoom(11)
+    map:setVisibleDimension({ width = 15, height = 11 })
     -- The side columns in landscape
     local side = portrait and width or math.floor((width - mapWidth) / 2)
     moduleColumnWidth = side
@@ -1034,7 +1130,7 @@ local function layout()
     else
         messageNotice:addAnchor(AnchorBottom, 'parent', AnchorBottom)
     end
-    compactEquipment()
+    layoutEquipment(regions)
     placePanels(regions)
     updateToolbar()
     if chatVisible then

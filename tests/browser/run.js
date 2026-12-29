@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Browser tests (ot-client#207): runs every *.test.js in stand-in/ and
-// bundle/ in headless Chromium and exits 1 when a check fails.
+// bundle/ in a headless browser and exits 1 when a check fails.
 //
 //   node run.js [--bundle <browser build folder>] [--suite stand-in|bundle|all]
-//               [--only <name>,<name>]
+//               [--only <name>,<name>] [--browser chromium|webkit]
 //
 //   stand-in/  browser/shell.html with a stand-in for the engine (mocks/):
 //              the page's own key, text and clipboard handling. Seconds.
@@ -12,6 +12,9 @@
 //
 //   --suite    which folders to run (default: all with --bundle, else stand-in)
 //   --only     test names (file names without .test.js)
+//   --browser  the engine: chromium (default), or webkit, Safari's, which
+//              every browser on an iPhone uses. A test that can't run in
+//              WebKit exports webkit: false.
 //
 // A test file exports { about, run(t) }; t.check(name, ok, detail) records a
 // check.
@@ -19,7 +22,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const playwright = require(process.env.PW_MODULE || 'playwright');
 const { serveShell, serveBundle } = require('./lib/serve');
 const { withMod } = require('./lib/bundle');
 
@@ -32,6 +35,8 @@ function parseArgs(argv) {
     }
     args.suite = args.suite || (args.bundle ? 'all' : 'stand-in');
     if (!['stand-in', 'bundle', 'all'].includes(args.suite)) usage('unknown --suite ' + args.suite);
+    args.browser = args.browser || 'chromium';
+    if (!['chromium', 'webkit'].includes(args.browser)) usage('unknown --browser ' + args.browser);
     if (args.suite !== 'stand-in' && !args.bundle) usage('--suite ' + args.suite + ' needs --bundle');
     if (args.bundle) {
         args.bundle = path.resolve(args.bundle);
@@ -42,7 +47,7 @@ function parseArgs(argv) {
 }
 
 function usage(error) {
-    console.error(error + '\nusage: node run.js [--bundle <browser build folder>] [--suite stand-in|bundle|all] [--only a,b]');
+    console.error(error + '\nusage: node run.js [--bundle <browser build folder>] [--suite stand-in|bundle|all] [--only a,b] [--browser chromium|webkit]');
     process.exit(2);
 }
 
@@ -60,22 +65,28 @@ function testsIn(suite, only) {
     if (!tests.length) usage('no tests to run');
 
     // (software WebGL: the real client draws with WebGL 2)
-    const browser = await chromium.launch({
+    const inWebkit = args.browser === 'webkit';
+    const browser = inWebkit ? await playwright.webkit.launch() : await playwright.chromium.launch({
         args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
     });
     const results = [];
     for (const test of tests) {
         const started = Date.now();
         const result = { name: `${test.suite}/${test.name}`, failed: 0, passed: 0 };
+        const { about, run, webkit } = require(test.file);
+        if (inWebkit && webkit === false) {
+            console.log(`\n=== ${result.name}: not in WebKit`);
+            continue;
+        }
         results.push(result);
-        const { about, run } = require(test.file);
         console.log(`\n=== ${result.name}: ${about}`);
         const t = {
             browser,
             bundle: args.bundle,
             serveShell,
-            serveBundle,
+            serveBundle: (dir) => serveBundle(dir, inWebkit),
             withMod,
+            inWebkit,
             check(name, ok, detail) {
                 console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail !== undefined ? '  ' + JSON.stringify(detail) : ''));
                 if (ok) result.passed++;
@@ -92,7 +103,7 @@ function testsIn(suite, only) {
     }
     await browser.close();
 
-    console.log('\n=== Summary');
+    console.log(`\n=== Summary (${args.browser})`);
     for (const r of results) {
         console.log(`${r.failed ? 'FAIL' : 'ok  '} ${r.name}: ${r.passed} passed, ${r.failed} failed (${r.seconds.toFixed(1)} s)`);
     }

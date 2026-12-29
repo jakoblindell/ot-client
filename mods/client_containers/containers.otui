@@ -17,6 +17,8 @@ ContainersTab < UIButton
   font: $ot-font-label
   color: $ot-text-muted
   text-align: left
+  // (the padding does not move the text)
+  text-offset: 8 0
   image-source: /images/ui/3pixel_frame_borderimage
   image-border: 3
   focusable: false
