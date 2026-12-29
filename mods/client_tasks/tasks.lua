@@ -75,6 +75,15 @@ function requestJournal()
     end
 end
 
+-- The party, once at login (changes come by themselves); a server without
+-- it answers with the status
+local function requestParty()
+    local protocol = g_game.getProtocolGame()
+    if g_game.isOnline() and protocol then
+        protocol:sendExtendedOpcode(TASKS_OPCODE, 'party')
+    end
+end
+
 function getRegions()
     return regions or {}
 end
@@ -149,6 +158,14 @@ local function onTasks(protocol, opcode, data)
         local mobile = modules.client_mobile
         if mobile and mobile.onCharacterData then
             mobile.onCharacterData(data.character)
+        end
+        return
+    end
+    -- the party (client_mobile, party.lua)
+    if type(data.party) == 'table' then
+        local mobile = modules.client_mobile
+        if mobile and mobile.onPartyData then
+            mobile.onPartyData(data.party)
         end
         return
     end
@@ -490,7 +507,12 @@ local function onGameStart()
     hunting = nil
     achievements = nil
     quests, chests, regions, pendingChests = nil, nil, nil, nil
+    local mobile = modules.client_mobile
+    if mobile and mobile.resetParty then
+        mobile.resetParty()
+    end
     request()
+    requestParty()
 end
 
 local function onGameEnd()
@@ -507,6 +529,7 @@ function init()
     tickEvent = cycleEvent(tick, 60000)
     if g_game.isOnline() then
         request()
+        requestParty()
     end
 end
 
