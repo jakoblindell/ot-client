@@ -27,7 +27,14 @@
 struct GraphicsConfig
 {
     uint16_t maxAtlasSize = 8192;
+#ifdef __EMSCRIPTEN__
+    // The atlas grows a layer at a time, so it starts small: the largest
+    // texture (0) took 256 MB of graphics memory from the start, and a phone
+    // ends a page that uses much memory in the background (ot-client#285)
+    int16_t  mapAtlasSize = 2048;
+#else
     int16_t  mapAtlasSize = 0;
+#endif
     int16_t foregroundAtlasSize = 2048;
 };
 

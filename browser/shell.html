@@ -63,7 +63,7 @@
     </style>
   </head>
   <body>
-    <div class="title" id="title-text"></div>
+    <div class="title" id="title-text">Loading...</div>
     <button id="start" onclick="startGame()">Start</button>
     <canvas
       class="backbuffer"
@@ -401,6 +401,19 @@
           title.textContent = "Runtime error: " + payload.split("\n")[0].slice(0, 200);
         }
       }
+      // What the page is doing, in text, until the game draws its first
+      // picture: a black page looks broken (ot-client#285)
+      var gameDrawn = false;
+      function showProgress(text) {
+        const title = document.getElementById("title-text");
+        if (gameDrawn || title.textContent.startsWith("Runtime error")) return;
+        title.textContent = text;
+      }
+      // Called by BrowserWindow after the first picture
+      window.otFirstFrame = function () {
+        showProgress("");
+        gameDrawn = true;
+      };
       function startGame() {
         document.getElementById("start").style.display = "none";
         callMain();
@@ -624,11 +637,12 @@
         },
         setStatus: function (text) {
           console.log("status: " + text);
-          let display = "";
+          // (an empty status is not the end: "Loading..." stays until the
+          // game draws, see otFirstFrame)
+          let display = "Loading...";
           if (text.includes("Running...")) {
             // Start as soon as everything is downloaded (no sound to unlock
             // with a click on 7.x servers)
-            display = "Loading...";
             if (document.getElementById("start").style.display !== "none") {
               startGame();
             }
@@ -641,11 +655,11 @@
               : "Downloading...";
           }
 
-          document.getElementById("title-text").innerHTML = display;
+          showProgress(display);
         },
         monitorRunDependencies: function (left) {
           console.log("monitor run deps: " + left);
-          document.getElementById("title-text").innerHTML = "Initializing...";
+          showProgress("Initializing...");
         },
       };
       window.onerror = function (message, source, lineno, colno, error) {

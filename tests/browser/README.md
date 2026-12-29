@@ -23,6 +23,7 @@ while fixing its bugs (ot-client#207). The Lua tests next door,
 | `bundle/text-marker` | the marker stays at the end while typing å, ä, ö (#229) |
 | `bundle/splash-border` | blood goes on top of a tile's grass border, not under it (#215) |
 | `bundle/wake-up` | the game survives a phone closing its storage or graphics in the background, and saves again (#270) |
+| `bundle/loading-text` | the page says it is loading until the game draws (#285) |
 
 ## WebKit (Safari)
 
