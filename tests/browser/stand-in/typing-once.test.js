@@ -10,6 +10,7 @@ const text = (keys) => keys.filter((k) => k.startsWith('keypress:')).map((k) => 
 
 module.exports = {
   about: 'hardware and software keyboard type each character once (#98, #110)',
+  webkit: false, // drives the keyboard through Chromium (CDP)
   async run(t) {
     const check = t.check;
     const server = await t.serveShell('engine-text.js');

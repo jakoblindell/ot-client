@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const { withWebGL } = require('./webkit-gl');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const SHELL = path.join(REPO, 'browser', 'shell.html');
@@ -33,8 +34,10 @@ function serveShell(mock) {
 }
 
 // A browser build (otclient.html, .js, .wasm, .data), cross-origin isolated
-// (the engine's threads need SharedArrayBuffer)
-function serveBundle(dir) {
+// (the engine's threads need SharedArrayBuffer). forWebkit: with WebGL for
+// Playwright's WebKit (webkit-gl.js)
+function serveBundle(dir, forWebkit) {
+    const engine = forWebkit ? withWebGL(path.join(dir, 'otclient.js')) : null;
     const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
     return listen(http.createServer((req, res) => {
         let p = decodeURIComponent(req.url.split('?')[0]);
@@ -54,7 +57,7 @@ function serveBundle(dir) {
                 'Cross-Origin-Opener-Policy': 'same-origin',
                 'Cross-Origin-Embedder-Policy': 'require-corp',
             });
-            res.end(data);
+            res.end(engine && p === '/otclient.js' ? engine : data);
         });
     }));
 }

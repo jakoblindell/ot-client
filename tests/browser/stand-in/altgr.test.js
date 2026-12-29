@@ -4,6 +4,7 @@
 
 module.exports = {
   about: 'AltGr characters are typed on Windows (#204)',
+  webkit: false, // AltGr on Windows: WebKit's key events have no AltGraph
   async run(t) {
     const check = t.check;
     const server = await t.serveShell('engine-keys.js');
