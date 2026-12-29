@@ -36,7 +36,7 @@ public:
         m_vertexArray.clear();
     }
 
-    void addTriangle(const Point& a, const Point& b, const Point& c)
+    void addTriangle(const PointF& a, const PointF& b, const PointF& c)
     {
         m_vertexArray.addTriangle(a, b, c);
     }

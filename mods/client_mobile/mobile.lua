@@ -22,6 +22,8 @@ local GRID_SPACING = 4
 local ROUND_FACES = {
     gold = { ring = 'b08c3c', pressed = 'ffd470' },
     silver = { ring = '9ea3ab', pressed = 'e6e9ee' },
+    -- only a ring, a little wider: a slot is ready again (OtReadyFlash)
+    ready = { ring = 'ffd470', pressed = 'ffd470', fill = '0', width = 5 },
 }
 local ROUND_FILL = '141414d7'
 
@@ -32,10 +34,11 @@ local function uiPixelScale()
     return math.max(1, math.floor(ratio + 0.01))
 end
 
-local function roundFacePath(size, ring)
+local function roundFacePath(size, face, ring)
     size = size * uiPixelScale()
     -- the ring is 3/48 of the size, as in the old 48 px image
-    return string.format('/generated/circle/%d/%.1f/%s/%s', size, size * 3 / 48, ring, ROUND_FILL)
+    return string.format('/generated/circle/%d/%.1f/%s/%s', size, size * (face.width or 3) / 48, ring,
+        face.fill or ROUND_FILL)
 end
 
 -- every button with a round face (to remake them when Sharpness changes)
@@ -54,8 +57,8 @@ function setRoundFace(widget, kind)
         end
         widget.roundFaceSize = key
         local face = ROUND_FACES[widget.roundFace]
-        local normal = roundFacePath(size, face.ring)
-        widget:mergeStyle({ ['image-source'] = normal, ['$pressed'] = { ['image-source'] = roundFacePath(size, face.pressed) } })
+        local normal = roundFacePath(size, face, face.ring)
+        widget:mergeStyle({ ['image-source'] = normal, ['$pressed'] = { ['image-source'] = roundFacePath(size, face, face.pressed) } })
         widget:setImageSource(normal)
     end
     if not widget.roundFaceHooked then
@@ -568,12 +571,20 @@ end
 -- The first action bar becomes a grid (four columns) beside the game view
 -- Round touch buttons: the slot frame becomes a circle and the item, spell
 -- or action icon sits in its middle
-local function makeRound(button)
+function makeRound(button)
     if button.mobileRound then
         return
     end
     button.mobileRound = true
     setRoundFace(button, 'gold')
+    -- the cooldown's sweep and its flash at the end follow the circle
+    if button.cooldown then
+        button.cooldown:setRound(true)
+    end
+    if button.ready then
+        button.ready:setOn(true)
+        setRoundFace(button.ready, 'ready')
+    end
     local item = button.item or button:getChildById('item')
     if item then
         -- The square slot frame of the item widget is replaced by the circle

@@ -43,6 +43,7 @@ Classic Tibia materials, nothing new to draw:
 | `OtValue` | A value between - and + |
 | `OtHelpButton` | The "?" beside a setting; opens a short explanation |
 | `OtProgress` | A bar for how far along something is (gold fill, the count on it: `setPercent`, `setText`) |
+| `OtReadyFlash` | A gold flash over a slot that can be used again after a cooldown; `on` = round, a ring |
 | `OtSettingRow` | Title + "?" on the left, controls on the right (`controls` takes `OtButton`s, an `OtCheck`, or `-` `OtValue` `+`) |
 | `OtListRow` | A tappable row in a list: 52 px, a line under it, darker while pressed |
 

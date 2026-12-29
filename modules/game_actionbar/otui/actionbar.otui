@@ -82,6 +82,10 @@ ActionButton < UIButton
     font: verdana-11px-rounded
     color: white
     border-color: #9fa0a0
+
+  OtReadyFlash
+    id: ready
+    anchors.fill: parent
   
   Panel
     id: activeSpell

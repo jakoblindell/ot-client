@@ -600,6 +600,7 @@ function resetButtonCache(button)
     button.parameterText:setText('')
     end
     if button.cooldown then
+        button.cooldown:stop()
         button.cooldown:setPercent(100)
         button.cooldown:setText("")
     end
@@ -1030,6 +1031,7 @@ function updateButton(button)
         if registerMultiActionCooldownEvents then
             registerMultiActionCooldownEvents(button)
         end
+        restoreServerCooldown(button)
 
         button.item:setDraggable(true)
 
@@ -1186,6 +1188,7 @@ function updateButton(button)
 
     button.item:setDraggable(true)
     setupButtonTooltip(button, false)
+    restoreServerCooldown(button)
 
     local parentButton = button:getParent()
     if parentButton then

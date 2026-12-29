@@ -30,7 +30,9 @@
 
 namespace
 {
-    constexpr int PROGRESS_UPDATE_INTERVAL = 100; // milliseconds
+    constexpr int PROGRESS_UPDATE_INTERVAL = 50; // milliseconds
+    constexpr float FULL_CIRCLE = 6.28318530718f;
+    constexpr int CIRCLE_STEPS = 64; // straight pieces in a whole circle
 }
 
 UIProgressRect::~UIProgressRect()
@@ -47,7 +49,9 @@ void UIProgressRect::drawSelf(const DrawPoolType drawPane)
     // todo: add smooth
     const auto& drawRect = getPaddingRect();
 
-    if (m_showProgress) {
+    if (m_showProgress && m_round) {
+        drawRoundProgress(drawRect);
+    } else if (m_showProgress) {
         if (m_percentReverse) {
             // Sector 1: 0% - 12.5% (12.5)
             if (m_percent >= 12.5) {
@@ -130,6 +134,32 @@ void UIProgressRect::drawSelf(const DrawPoolType drawPane)
     drawBorder(m_rect);
     drawIcon(m_rect);
     drawText(m_rect);
+}
+
+// The same sweep inside the circle that fits the rect, for round buttons
+void UIProgressRect::drawRoundProgress(const Rect& rect) const
+{
+    const float radius = std::min<int>(rect.width(), rect.height()) / 2.f;
+    const PointF center(rect.x() + rect.width() / 2.f, rect.y() + rect.height() / 2.f);
+
+    // clockwise from the top: what is left, or in reverse what has passed
+    const float passed = m_percent / 100.f;
+    const float from = m_percentReverse ? 0.f : passed;
+    const float to = m_percentReverse ? passed : 1.f;
+    const auto pointAt = [&](const float part) {
+        const float angle = part * FULL_CIRCLE;
+        return PointF(center.x + std::sin(angle) * radius, center.y - std::cos(angle) * radius);
+    };
+
+    float start = from;
+    while (start < to) {
+        // up to the next of the circle's fixed corners, so its edge stays
+        // still while the sweep moves
+        const float corner = (std::floor(start * CIRCLE_STEPS + 0.001f) + 1.f) / CIRCLE_STEPS;
+        const float end = std::min<float>(corner, to);
+        g_drawPool.addFilledTriangle(center, pointAt(end), pointAt(start), m_backgroundColor);
+        start = end;
+    }
 }
 
 void UIProgressRect::setPercent(float percent)
@@ -223,6 +253,14 @@ void UIProgressRect::setPercentReverse(bool percentReverse)
     repaint();
 }
 
+void UIProgressRect::setRound(const bool round)
+{
+    if (m_round == round)
+        return;
+
+    m_round = round;
+    repaint();
+}
 
 void UIProgressRect::onStyleApply(const std::string_view styleName, const OTMLNodePtr& styleNode)
 {
@@ -239,6 +277,8 @@ void UIProgressRect::onStyleApply(const std::string_view styleName, const OTMLNo
             showProgress(node->value<bool>());
         else if (node->tag() == "percent-reverse")
             setPercentReverse(node->value<bool>());
+        else if (node->tag() == "round")
+            setRound(node->value<bool>());
     }
 }
 
@@ -290,8 +330,6 @@ void UIProgressRect::updateProgressText(const uint32_t remainingTimeMs)
     const float seconds = std::round(static_cast<float>(remainingTimeMs)) / 1000.f;
     if (seconds >= 10.f)
         setText(fmt::format("{:.0f}s", seconds));
-    else if (seconds >= 1.f)
-        setText(fmt::format("{:.1f}s", seconds));
     else
-        setText(fmt::format("{:.2f}s", seconds));
+        setText(fmt::format("{:.1f}s", seconds));
 }

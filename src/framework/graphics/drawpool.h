@@ -153,7 +153,7 @@ protected:
     {
         DrawMethodType type{ DrawMethodType::RECT };
         Rect dest{}, src{};
-        Point a{}, b{}, c{};
+        PointF a{}, b{}, c{};
         uint16_t intValue{ 0 };
     };
 

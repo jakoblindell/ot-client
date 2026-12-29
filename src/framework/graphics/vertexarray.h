@@ -31,15 +31,15 @@ public:
 
     ~VertexArray() = default;
 
-    void addTriangle(const Point& a, const Point& b, const Point& c)
+    void addTriangle(const PointF& a, const PointF& b, const PointF& c)
     {
-        int arr[] = {
+        const float arr[] = {
             a.x, a.y,
             b.x, b.y,
             c.x, c.y
         };
 
-        const size_t size = sizeof(arr) / sizeof(int);
+        const size_t size = sizeof(arr) / sizeof(float);
         m_buffer.insert(m_buffer.end(), &arr[0], &arr[size]);
     }
 

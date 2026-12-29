@@ -153,6 +153,13 @@ local function onTasks(protocol, opcode, data)
         end
         return
     end
+    -- a spell or item wait started (game_actionbar, ot-client#30)
+    if type(data.cooldown) == 'table' then
+        if modules.game_actionbar and modules.game_actionbar.onServerCooldown then
+            modules.game_actionbar.onServerCooldown(data.cooldown)
+        end
+        return
+    end
     -- the hub's character sheet (client_mobile, character.lua)
     if type(data.character) == 'table' then
         local mobile = modules.client_mobile
