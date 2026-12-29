@@ -147,11 +147,38 @@ function readKnown(file) {
     return new Set(fs.readFileSync(file, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')));
 }
 
+const CRASHED = 'the page crashed (the browser itself, not a script error)';
+
+// What a page that never got ready was doing: whether it still answers, and
+// what the client said last
+async function describe(tab, log) {
+    const answer = (work) => Promise.race([
+        work.catch((e) => 'error: ' + e.message.split('\n')[0]),
+        new Promise((resolve) => setTimeout(() => resolve('no answer (the page is blocked)'), 5000)),
+    ]);
+    const state = await answer(tab.evaluate(() => ({
+        text: document.getElementById('title-text') && document.getElementById('title-text').textContent,
+        frames: window.webglFrames,
+        threads: typeof PThread !== 'undefined' ? Object.keys(PThread.pthreads).length : null,
+    })));
+    return `page: ${JSON.stringify(state)}, ${tab.workers().length} workers\n${log.slice(-15).join('\n')}`;
+}
+
 // One page on one device: the screenshot, or an error
 async function capture(context, base, device, page, file, clipped) {
     const tab = await context.newPage();
-    const log = [];
-    try {
+    const log = [], start = Date.now();
+    // (the browser's process of this page is gone: nothing answers any more)
+    let crashed = false;
+    const crash = new Promise((_, reject) => {
+        tab.on('crash', () => {
+            crashed = true;
+            log.push(`${Date.now() - start} ms the page crashed`);
+            reject(new Error(CRASHED));
+        });
+    });
+    crash.catch(() => {});
+    const work = async () => {
         const config = Object.assign({ gallery: page.name }, device.config || {});
         await tab.addInitScript((c) => { window.otclientConfig = Object.assign(window.otclientConfig || {}, c); }, config);
         if (page.keyboard) {
@@ -173,7 +200,7 @@ async function capture(context, base, device, page, file, clipped) {
         const ready = new Promise((resolve, reject) => {
             tab.on('console', (msg) => {
                 const text = msg.text();
-                log.push(text);
+                log.push(`${Date.now() - start} ms ${text}`);
                 // text that doesn't fit, a widget outside its parent or the screen
                 const found = text.match(/\[gallery\] (clipped|outside) (.*)/);
                 if (found) clipped.push((found[1] === 'outside' ? 'outside: ' : '') + found[2]);
@@ -181,12 +208,12 @@ async function capture(context, base, device, page, file, clipped) {
                 if (text.includes('[gallery] ready ' + page.name)) resolve();
                 if (text.includes('[gallery] no page')) reject(new Error(text));
             });
-            tab.on('pageerror', (e) => log.push('pageerror: ' + e.message));
+            tab.on('pageerror', (e) => log.push(`${Date.now() - start} ms pageerror: ${e.message}`));
         });
         await tab.goto(base + '/otclient.html', { waitUntil: 'load' });
         // the page's loading text sits over the canvas
-        await tab.addStyleTag({ content: '#title-text, #start { display: none !important; }' });
-        await Promise.race([ready, new Promise((_, reject) => setTimeout(() => reject(new Error('no "[gallery] ready" within 120 s')), 120000))]);
+        const style = tab.addStyleTag({ content: '#title-text, #start { display: none !important; }' });
+        await Promise.race([Promise.all([style, ready]), new Promise((_, reject) => setTimeout(() => reject(new Error('no "[gallery] ready" within 120 s')), 120000))]);
         if (device.rotateTo) {
             await tab.setViewportSize(device.rotateTo);
             await tab.waitForTimeout(1500);
@@ -203,10 +230,17 @@ async function capture(context, base, device, page, file, clipped) {
         // or the screen) run after "ready"
         await Promise.race([checked, tab.waitForTimeout(10000)]);
         return null;
+    };
+    try {
+        return await Promise.race([work(), crash]);
     } catch (e) {
-        return e.message + '\n' + log.filter((l) => /error|gallery/i.test(l)).slice(-15).join('\n');
+        // (what the tool was doing can fail a moment before the crash is reported)
+        await Promise.race([crash.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1000))]);
+        if (crashed) return CRASHED + '\n' + log.slice(-15).join('\n');
+        return e.message + '\n' + await describe(tab, log);
     } finally {
-        await tab.close();
+        // (a blocked page doesn't close either: the run goes on without it)
+        await Promise.race([tab.close().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 10000))]);
     }
 }
 
@@ -316,7 +350,11 @@ function summary(outDir, s, update) {
     } else if (!update) {
         md.push('No problems. Changed images do not fail the check; look at them in the report.', '');
     }
+    list('Browser crashed, taken again', s.crashed.map((k) => `\`${k}\``));
     list('Failed to load', s.errors.map((e) => `\`${e.key}\`: ${e.error.split('\n')[0]}`));
+    for (const e of s.errors.filter((x) => x.error.includes('\n'))) {
+        md.push(`<details><summary><code>${e.key}</code>: what the page was doing</summary>`, '', '```', ...e.error.split('\n'), '```', '', '</details>', '');
+    }
     list(update ? 'Removed (no longer a page)' : 'Missing (a baseline image, no page in this run)', s.missing.map((k) => `\`${k}\``));
     list(update ? "Doesn't fit (recorded as known)" : "Doesn't fit (new, not on the baseline)", s.newFindings.map((l) => '`' + l + '`'));
     list(update ? 'Updated images' : 'Changed images (compared with the baseline)', s.changed.map((c) => `\`${c.key}\` (${(c.share * 100).toFixed(2)}% of pixels${c.size ? ', ' + c.size : ''})`));
@@ -352,7 +390,7 @@ async function main() {
     const webkit = devices.some((d) => d.engine === 'webkit') ? await playwright.webkit.launch() : null;
     const webkitServer = webkit ? await serve(path.resolve(args.bundle), true) : null;
     const results = {};
-    const s = { pages: 0, devices: devices.length, same: [], changed: [], added: [], errors: [], missing: [], newFindings: [], knownFindings: [], failures: 0 };
+    const s = { pages: 0, devices: devices.length, same: [], changed: [], added: [], errors: [], crashed: [], missing: [], newFindings: [], knownFindings: [], failures: 0 };
     const findings = [];
     let pages = [];
     try {
@@ -392,7 +430,15 @@ async function main() {
                 const name = `${device.name}--${page.name}.png`;
                 const file = path.join(outDir, 'new', name);
                 const clipped = [];
-                const error = await capture(context, deviceBase, device, page, file, clipped);
+                let error = await capture(context, deviceBase, device, page, file, clipped);
+                // Playwright's WebKit for Linux crashes now and then (ot-client#289):
+                // once more, and it is in the summary. Twice fails the page.
+                if (error && error.startsWith(CRASHED)) {
+                    console.log(`${key}: ${error}\n${key}: trying once more`);
+                    s.crashed.push(key);
+                    clipped.length = 0;
+                    error = await capture(context, deviceBase, device, page, file, clipped);
+                }
                 const baseline = path.join(baselineDir, name);
                 let r;
                 if (error) {
@@ -431,7 +477,7 @@ async function main() {
                 // new file for every pixel of rounding)
                 if (args.update && !r.error && r.status !== 'same') fs.copyFileSync(file, baseline);
                 results[key] = r;
-                console.log(`${key}: ${r.error ? 'FAILED ' + r.error.split('\n')[0] : r.status + (r.share ? ` (${(r.share * 100).toFixed(2)}%)` : '')}`);
+                console.log(`${key}: ${r.error ? 'FAILED ' + r.error : r.status + (r.share ? ` (${(r.share * 100).toFixed(2)}%)` : '')}`);
                 for (const line of r.newFindings || []) console.log(`  doesn't fit: ${line}`);
                 for (const line of r.knownFindings || []) console.log(`  doesn't fit (known): ${line}`);
             }
