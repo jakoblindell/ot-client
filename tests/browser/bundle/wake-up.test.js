@@ -78,6 +78,9 @@ module.exports = {
           };
         }))),
       ]);
+      // (in WebKit the page draws for the client, lib/webkit-gl.js: there is
+      // no context of its own to lose)
+      if (t.inWebkit) return;
       // The page is resized on a lost context before the game hears of the
       // loss: held still here (what a lost context answers), as the order of
       // the two is chance otherwise. Then it is really lost and comes back.
