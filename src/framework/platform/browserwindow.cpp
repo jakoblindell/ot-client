@@ -288,6 +288,8 @@ void BrowserWindow::poll() {
     if (!g_app.isRunning())
         return;
 
+    m_pictures[1] = g_graphics.canDraw() ? 0 : g_graphics.isContextLost() ? 1 : 2;
+
     if (m_pixelRatioChanged.exchange(false)) {
         m_maxPixelRatio = m_wantedMaxPixelRatio;
         applyCanvasSize(true);
@@ -660,6 +662,15 @@ void BrowserWindow::handleFocusCallback(int eventType, const EmscriptenFocusEven
 
 void BrowserWindow::swapBuffers() {
     // emscripten_webgl_commit_frame(); // removed to improve performance (reduce CPU overhead)
+
+    // the first: the page takes its "Loading..." away (browser/shell.html)
+    if (m_pictures[0]++ == 0) {
+        // clang-format off
+        MAIN_THREAD_ASYNC_EM_ASM({
+            if (window.otFirstFrame) window.otFirstFrame(new Int32Array(HEAP32.buffer, $0, 2));
+        }, m_pictures.data());
+        // clang-format on
+    }
 }
 
 void BrowserWindow::setVerticalSync(bool enable) {
