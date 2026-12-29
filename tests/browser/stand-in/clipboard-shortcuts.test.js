@@ -99,6 +99,7 @@ async function platform(t, browser, base, apple) {
 
 module.exports = {
   about: 'Ctrl/Cmd shortcuts and the browser clipboard (#146)',
+  webkit: false, // drives the keyboard and clipboard through Chromium (CDP)
   async run(t) {
     const server = await t.serveShell('engine-keys.js');
     try {

@@ -1,7 +1,7 @@
 # Browser tests
 
-Tests of the web client in headless Chromium (Playwright), written while
-fixing its bugs (ot-client#207). The Lua tests next door,
+Tests of the web client in headless Chromium and WebKit (Playwright), written
+while fixing its bugs (ot-client#207). The Lua tests next door,
 [`tests/lua`](../lua), are not switched: they always run in CI's Lua job
 (`reusable-tests-lua.yml`).
 
@@ -23,6 +23,21 @@ fixing its bugs (ot-client#207). The Lua tests next door,
 | `bundle/text-marker` | the marker stays at the end while typing å, ä, ö (#229) |
 | `bundle/splash-border` | blood goes on top of a tile's grass border, not under it (#215) |
 
+## WebKit (Safari)
+
+Every browser on an iPhone uses Safari's engine, Chrome too, so the
+`bundle/` tests also run in Playwright's WebKit (`--browser webkit`,
+ot-client#102). WebKit on Linux can't draw WebGL from a worker, as the client
+does: `lib/webkit-gl.js` passes the drawing calls to the page. Only the copy
+the tests serve has it, never a build.
+
+- The page, storage, touches, sizes and threads are Safari's. The graphics
+  card is not, so a lost graphics context is tested in Chromium only
+  (`t.inWebkit`).
+- A test that needs Chromium's remote control exports `webkit: false`.
+- It is still not an iPhone: Safari's toolbars, its own keyboard and
+  low memory need the real device.
+
 ## Turning it on in CI
 
 The jobs **Browser tests** and **Browser tests (real client)** in
@@ -39,10 +54,11 @@ is off they are skipped, which blocks nothing.
 
 ```sh
 cd tests/browser
-npm install && npx playwright install chromium
+npm install && npx playwright install chromium webkit
 node run.js                                  # stand-in tests
 node run.js --bundle <browser build folder>  # and the real client's
 node run.js --only altgr                     # one test
+node run.js --bundle <folder> --suite bundle --browser webkit   # in Safari's engine
 ../lua/run.sh                                # the Lua tests (luajit)
 ```
 
