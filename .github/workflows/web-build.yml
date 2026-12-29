@@ -110,8 +110,7 @@ jobs:
   ui-gallery:
     name: UI screenshots
     needs: build-browser
-    # (pinned: the baselines were made here, and Playwright 1.56 has no
-    # Chromium for Ubuntu 26.04, what ubuntu-latest became)
+    # (pinned: the baselines were made here)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -212,7 +211,7 @@ jobs:
   browser-tests:
     name: Browser tests
     if: vars.BROWSER_TESTS == 'on' || (github.event_name == 'workflow_dispatch' && inputs.browser_tests)
-    # (as UI screenshots: Playwright 1.56 has no Chromium for Ubuntu 26.04)
+    # (pinned, as UI screenshots)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
