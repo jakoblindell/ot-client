@@ -21,4 +21,5 @@ Dockerfile*
 *.obj
 *.lib
 *.ilk
-*.exp/vcpkg-cache.new/
+*.exp
+/vcpkg-cache.new/
