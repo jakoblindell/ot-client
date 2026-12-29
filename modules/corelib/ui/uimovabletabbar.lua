@@ -22,7 +22,8 @@ local function updateNavigation(tabBar)
     if tabBar.prevNavigation then
         if tabBar.prevNavigation.dynamicNavigation ~= nil and tabBar.prevNavigation.dynamicNavigation > 0 then
             local fitsOnBar = math.floor(tabBar:getWidth() / tabBar.prevNavigation.dynamicNavigation)
-            if #tabBar.tabs >= fitsOnBar and (#tabBar.preTabs > 0 or table.find(tabBar.tabs, tabBar.currentTab) ~= 1) then
+            if #tabBar.preTabs > 0 or
+                (#tabBar.tabs >= fitsOnBar and table.find(tabBar.tabs, tabBar.currentTab) ~= 1) then
                 tabBar.prevNavigation:enable()
             else
                 tabBar.prevNavigation:disable()
@@ -39,8 +40,8 @@ local function updateNavigation(tabBar)
     if tabBar.nextNavigation then
         if tabBar.nextNavigation.dynamicNavigation ~= nil and tabBar.nextNavigation.dynamicNavigation > 0 then
             local fitsOnBar = math.floor(tabBar:getWidth() / tabBar.nextNavigation.dynamicNavigation)
-            if #tabBar.tabs >= fitsOnBar and
-                (#tabBar.postTabs > 0 or table.find(tabBar.tabs, tabBar.currentTab) ~= #tabBar.tabs) then
+            if #tabBar.postTabs > 0 or
+                (#tabBar.tabs >= fitsOnBar and table.find(tabBar.tabs, tabBar.currentTab) ~= #tabBar.tabs) then
                 tabBar.nextNavigation:enable()
             else
                 tabBar.nextNavigation:disable()
@@ -123,6 +124,8 @@ local function updateTabs(tabBar)
     end
 end
 
+-- (the current tab may be among them: the caller selects a tab or brings the
+-- current one back, so nothing else is selected on the way)
 local function hideTabs(tabBar, fromBack, toArray, width)
     while #tabBar.tabs > 0 and getMaxMargin(tabBar) + width > tabBar:getWidth() do
         local index = fromBack and #tabBar.tabs or 1
@@ -132,14 +135,6 @@ local function hideTabs(tabBar, fromBack, toArray, width)
             table.insert(toArray, 1, tab)
         else
             table.insert(toArray, tab)
-        end
-        if tabBar.currentTab == tab then
-            if #tabBar.tabs > 0 then
-                tabBar:selectTab(tabBar.tabs[#tabBar.tabs])
-            else
-                tabBar.currentTab:setChecked(false)
-                tabBar.currentTab = nil
-            end
         end
         tab:setVisible(false)
     end
@@ -171,6 +166,20 @@ local function showPostTab(tabBar)
     table.insert(tabBar.tabs, tmpTab)
     tmpTab:setVisible(true)
     return tmpTab
+end
+
+-- Brings a tab that did not fit back on the bar
+local function revealTab(tabBar, tab)
+    if not (table.find(tabBar.preTabs, tab) or table.find(tabBar.postTabs, tab)) then
+        return
+    end
+    while table.find(tabBar.postTabs, tab) do
+        showPostTab(tabBar)
+    end
+    while table.find(tabBar.preTabs, tab) do
+        showPreTab(tabBar)
+    end
+    updateMargins(tabBar)
 end
 
 local function onTabMousePress(tab, mousePos, mouseButton)
@@ -266,6 +275,11 @@ function UIMoveableTabBar.create()
     tabbar.onGeometryChange = function()
         hideTabs(tabbar, true, tabbar.postTabs, 0)
         updateTabs(tabbar)
+        -- (the tab the player is on stays, whatever else has to go)
+        if tabbar.currentTab then
+            revealTab(tabbar, tabbar.currentTab)
+            updateNavigation(tabbar)
+        end
     end
     return tabbar
 end
@@ -313,7 +327,10 @@ function UIMoveableTabBar:addTab(text, panel, menuCallback)
     tab:setId('tab')
     tab:setDraggable(self.tabsMoveable)
     tab:setText(text)
-    if text:len() > 13 then
+    if tab.textRoom then
+        -- (room beside the text, for a marker on the tab)
+        tab:setWidth(math.max(tab.tabWidth, tab:getTextSize().width + tab.textRoom))
+    elseif text:len() > 13 then
         tab:setWidth(tab:getTextSize().width + 10)
     else
         tab:setWidth(tab.tabWidth)
@@ -335,18 +352,11 @@ function UIMoveableTabBar:addTab(text, panel, menuCallback)
         tab:setMarginLeft(0)
         table.insert(self.tabs, tab)
     else
-        local newMargin = self.tabSpacing * #self.tabs
-        for i = 1, #self.tabs do
-            newMargin = newMargin + self.tabs[i]:getWidth()
-        end
-        tab:setMarginLeft(newMargin)
-
-        hideTabs(self, true, self.postTabs, tab:getWidth())
-        table.insert(self.tabs, tab)
-        if #self.tabs == 1 then
-            self:selectTab(tab)
-        end
-        updateMargins(self)
+        -- last on the bar, or off it when it does not fit: a new tab never
+        -- moves the player off the one they are on
+        table.insert(self.postTabs, tab)
+        tab:setVisible(false)
+        updateTabs(self)
     end
 
     updateNavigation(self)
@@ -425,6 +435,15 @@ function UIMoveableTabBar:removeTab(tab)
     updateTabs(self)
 end
 
+-- Every tab, on the bar or not; hidden: -1 left of the bar, 1 right of it
+function UIMoveableTabBar:forEachTab(callback)
+    for hidden, tabs in pairs({ [-1] = self.preTabs, [0] = self.tabs, [1] = self.postTabs }) do
+        for _, tab in ipairs(tabs) do
+            callback(tab, hidden)
+        end
+    end
+end
+
 function UIMoveableTabBar:getTab(text)
     for k, tab in pairs(self.tabs) do
         if tab:getText():lower() == text:lower() then
@@ -444,6 +463,7 @@ function UIMoveableTabBar:getTab(text)
 end
 
 function UIMoveableTabBar:selectTab(tab)
+    revealTab(self, tab)
     if self.currentTab == tab then
         return
     end

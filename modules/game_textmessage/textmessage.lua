@@ -305,8 +305,10 @@ function displayMessage(mode, text)
         return
     end
 
+    -- your loot: in the Loot channel while it is open, else the Server Log
+    local lootTab = text:find('^Loot of ') and modules.game_console.getLootTabName()
     if msgtype.consoleTab ~= nil and
-        (msgtype.consoleOption == nil or modules.client_options.getOption(msgtype.consoleOption)) then
+        (lootTab or msgtype.consoleOption == nil or modules.client_options.getOption(msgtype.consoleOption)) then
         if msgtype == MessageSettings.loot or msgtype == MessageSettings.valuableLoot then
             local lootColoredText = ItemsDatabase.setColorLootMessage(text)
             local lootTabName = tr(msgtype.consoleTab)
@@ -316,9 +318,9 @@ function displayMessage(mode, text)
             local colored = lootColors(text, msgtype.color)
             if colored then
                 modules.game_console.addText(colored, setmetatable({ colored = true }, { __index = msgtype }),
-                    tr(msgtype.consoleTab))
+                    lootTab or tr(msgtype.consoleTab))
             else
-                modules.game_console.addText(text, msgtype, tr(msgtype.consoleTab))
+                modules.game_console.addText(text, msgtype, lootTab or tr(msgtype.consoleTab))
             end
         end
     end

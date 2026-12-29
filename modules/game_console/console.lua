@@ -143,6 +143,7 @@ MAX_HISTORY = 500
 MAX_LINES = 100
 HELP_CHANNEL = 9
 local LOOT_CHANNEL_ID = 0xFFF0
+local MAX_UNREAD_ON_TAB = 9
 local OWNER_CHANNEL_ID = 0xFFFF
 
 consolePanel = nil
@@ -268,6 +269,12 @@ function consoleController:onInit()
     consoleTabBar:setNavigation(consolePanel:getChildById('prevChannelButton'),
         consolePanel:getChildById('nextChannelButton'))
     consoleTabBar.onTabChange = onTabChange
+    -- (the chat opens: the tab in front is read)
+    consolePanel.onVisibilityChange = function(self, visible)
+        if visible and consoleTabBar and consoleTabBar:getCurrentTab() then
+            markRead(consoleTabBar:getCurrentTab())
+        end
+    end
 
     -- tibia like hotkeys
     local gameRootPanel = modules.game_interface.getRootPanel()
@@ -608,16 +615,80 @@ function onTabChange(tabBar, tab)
         end
     end
 
-    if tab.isOnRedMessage then
-        tab:setColor('#dfdfdfff')
-        tab.isOnRedMessage = false
-    end
+    markRead(tab)
+end
 
-    if tab.newMessageEvent ~= nil then
-        tab:setColor('#dfdfdfff')
-        removeEvent(tab.newMessageEvent)
-        tab.newMessageEvent = nil
+-- Unread messages: a tab counts what others wrote in it while it was not on
+-- the screen (another tab in front, or the chat closed). Private messages
+-- have their own colour. Everything else (loot, server messages, joins) only
+-- lights up the tab's name.
+
+local function isTabSeen(tab)
+    if readOnlyModeEnabled and activeactiveReadOnlyTabName == tab:getText() then
+        return true
     end
+    return consoleTabBar:getCurrentTab() == tab and consolePanel:isVisible()
+end
+
+-- How many messages are unread, and whether a private one is among them
+function getUnread()
+    local count, private = 0, false
+    if consoleTabBar then
+        consoleTabBar:forEachTab(function(tab)
+            count = count + (tab.unreadCount or 0)
+            private = private or tab.unreadPrivate == true
+        end)
+    end
+    return count, private
+end
+
+function updateBadge(badge, count, private, max)
+    badge:setVisible(count > 0)
+    badge:setText(count > max and max .. '+' or tostring(count))
+    badge:setOn(private)
+end
+
+local function refreshUnread()
+    -- the arrows show what waits on the tabs that do not fit
+    local waiting = { [-1] = {}, [1] = {} }
+    consoleTabBar:forEachTab(function(tab, hidden)
+        if hidden ~= 0 and (tab.unreadCount or 0) > 0 then
+            waiting[hidden].any = true
+            waiting[hidden].private = waiting[hidden].private or tab.unreadPrivate
+        end
+    end)
+    for side, id in pairs({ [-1] = 'prevChannelButton', [1] = 'nextChannelButton' }) do
+        local dot = consolePanel:getChildById(id):getChildById('unread')
+        dot:setVisible(waiting[side].any == true)
+        dot:setOn(waiting[side].private == true)
+    end
+    local count, private = getUnread()
+    if extendedViewButtonToggleChat and extendedViewButtonToggleChat.badge then
+        updateBadge(extendedViewButtonToggleChat.badge, count, private, 99)
+    end
+    if modules.client_mobile and modules.client_mobile.updateChatBadge then
+        modules.client_mobile.updateChatBadge()
+    end
+end
+
+local function markUnread(tab, name, private)
+    if isTabSeen(tab) or name == g_game.getCharacterName() then
+        return
+    end
+    tab:setOn(true)
+    if name and #name > 0 then
+        tab.unreadCount = (tab.unreadCount or 0) + 1
+        tab.unreadPrivate = tab.unreadPrivate or private
+        updateBadge(tab:getChildById('unread'), tab.unreadCount, tab.unreadPrivate == true, MAX_UNREAD_ON_TAB)
+        refreshUnread()
+    end
+end
+
+function markRead(tab)
+    tab:setOn(false)
+    tab.unreadCount, tab.unreadPrivate = 0, false
+    tab:getChildById('unread'):hide()
+    refreshUnread()
 end
 
 function clear()
@@ -653,9 +724,11 @@ function clear()
 
     if defaultTab then
         defaultTab.tabPanel:getChildById('consoleBuffer'):destroyChildren()
+        markRead(defaultTab)
     end
     if serverTab then
         serverTab.tabPanel:getChildById('consoleBuffer'):destroyChildren()
+        markRead(serverTab)
     end
 
     local npcTab = consoleTabBar:getTab('NPCs')
@@ -820,17 +893,6 @@ function addTab(name, focus)
         consoleTabBar:selectTab(tab)
     end
 
-    tab.onHoverChange = function()
-        if consoleTabBar:getId() ~= tab then
-            if tab.isOnRedMessage then
-                tab:setColor('#f75f5fff')
-            end
-            if tab.newMessageEvent ~= nil then
-                tab:setColor('#dfdfdfff')
-            end
-        end
-    end
-
     return tab
 end
 
@@ -871,6 +933,7 @@ function removeTab(tab)
         consoleTabBar:selectTab(defaultTab)
     end
     consoleTabBar:removeTab(tab)
+    refreshUnread()
 end
 
 function removeCurrentTab()
@@ -887,6 +950,16 @@ function getChannelTab(channelId)
         return getTab(channel)
     end
     return nil
+end
+
+-- The Loot channel's tab name while it is open: loot messages go there
+function getLootTabName()
+    return getChannelTab(LOOT_CHANNEL_ID) and channels[LOOT_CHANNEL_ID] or nil
+end
+
+-- The tab with someone's private messages: their own, or the local chat
+function showPrivateMessages(name)
+    consoleTabBar:selectTab(getTab(name) or defaultTab)
 end
 
 function getRuleViolationsTab()
@@ -922,7 +995,7 @@ function addPrivateText(text, speaktype, name, isPrivateCommand, creatureName)
 
     local privateTab = getTab(name)
     if privateTab == nil then
-        if (modules.client_options.getOption('showPrivateMessagesInConsole') and not focus) or
+        if (not modules.client_options.getOption('privateMessagesInTab') and not focus) or
             (isPrivateCommand and not privateTab) then
             privateTab = defaultTab
         else
@@ -1209,19 +1282,6 @@ function getHighlightedText(text, color, highlightColor)
     return table.concat(parts)
 end
 
-local function changeNewNessageColor(tab)
-    if tab.newMessageEvent ~= nil or tab.isOnRedMessage then
-        return
-    end
-
-    tab:setColor('#dfdfdfff')
-    tab.newMessageEvent = scheduleEvent(function()
-        tab:setColor('#f75f5fff')
-        tab.isOnRedMessage = true
-        tab.newMessageEvent = nil
-    end, 1000)
-end
-
 function onConsoleTextClicked(widget, text)
     local npcTab = consoleTabBar:getTab("NPCs")
     if npcTab then
@@ -1319,11 +1379,9 @@ function addTabText(text, speaktype, tab, creatureName)
         end
         readOnlyLabel:setColor(speaktype.color)
     end
-    if consoleTabBar:getCurrentTab() ~= tab then
-        if not (readOnlyModeEnabled and activeactiveReadOnlyTabName == tab:getText()) then
-            changeNewNessageColor(tab)
-        end
-    end
+    -- (spell words are no message to anyone)
+    markUnread(tab, speaktype ~= SpeakTypesSettings.spellWords and creatureName or nil,
+        speaktype.private and not speaktype.npcChat)
     label.name = creatureName
     consoleBuffer.onMouseRelease = function(self, mousePos, mouseButton)
         processMessageMenu(mousePos, mouseButton, nil, nil, nil, tab)
@@ -1902,7 +1960,11 @@ function onTalk(name, level, mode, message, channelId, creaturePos)
         addPrivateText(composedMessage, speaktype, name, false, name)
         if modules.client_options.getOption('showPrivateMessagesOnScreen') and speaktype ~=
             SpeakTypesSettings.privateNpcToPlayer then
-            modules.game_textmessage.displayPrivateMessage(name .. ':\n' .. message)
+            -- (the touch layout shows it off the game view)
+            local mobile = modules.client_mobile
+            if not (mobile and mobile.showMessageNotice and mobile.showMessageNotice(name, message)) then
+                modules.game_textmessage.displayPrivateMessage(name .. ':\n' .. message)
+            end
         end
     else
         local channel = channels[channelId]
@@ -1953,6 +2015,7 @@ function onCloseChannel(channelId)
         local tab = getTab(channel)
         if tab then
             consoleTabBar:removeTab(tab)
+            refreshUnread()
         end
         channels[channelId] = nil
     end
@@ -2397,6 +2460,8 @@ function consoleController:onGameStart()
                 channelId = tonumber(channelId)
                 if channelId == LOOT_CHANNEL_ID then
                     if not getChannelTab(LOOT_CHANNEL_ID) then
+                        -- (opened again, not put in front)
+                        table.insert(ignoredChannels, LOOT_CHANNEL_ID)
                         addChannel(tr('Loot'), LOOT_CHANNEL_ID)
                     end
                 elseif channelId ~= -1 and channelId < 100 then
@@ -2572,6 +2637,8 @@ function createButtonChat()
     extendedViewButtonToggleChat.onClick = function(a, b)
         extendedViewHide(modules.game_interface.currentViewMode ~= 2)
     end
+    extendedViewButtonToggleChat.badge = g_ui.createWidget('ChatButtonBadge', extendedViewButtonToggleChat)
+    refreshUnread()
     extendedViewButtonShowAlphaChat = g_ui.createWidget(stringNameMobileOrPc, mapPanel)
     extendedViewButtonShowAlphaChat:setIcon("/images/game/npcicons/icon_chat")
     extendedViewButtonShowAlphaChat:addAnchor(AnchorBottom, "parent", AnchorBottom)

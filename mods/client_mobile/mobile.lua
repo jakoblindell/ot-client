@@ -154,6 +154,9 @@ end
 local toolbar, stats, chatButton, editLayoutButton
 local presetRow -- the P (hotbar preset) and pencil buttons
 local chatVisible = false
+local messageNotice
+local NOTICE_TIME = 6000 -- ms
+local NOTICE_HEIGHT = { portrait = 56, landscape = 84 }
 local menuVisible = false
 -- The touch layout without a game, as the UI gallery shows it
 local previewing = false
@@ -459,33 +462,15 @@ function selectTab(id)
     end
 end
 
--- Unread badge on the chat button: what players, NPCs and channels say
--- while the chat is closed (not monsters, spells or the player's own words)
-local COUNTED_MODES = {}
-for _, mode in ipairs({ 'Say', 'Whisper', 'Yell', 'PrivateFrom', 'PrivateTo', 'Channel', 'ChannelHighlight', 'NpcFrom',
-                        'GamemasterBroadcast', 'GamemasterChannel', 'GamemasterPrivateFrom', 'GamemasterPrivateTo',
-                        'Party', 'Guild' }) do
-    if MessageModes[mode] then
-        COUNTED_MODES[MessageModes[mode]] = true
-    end
-end
--- (7.x servers use one code for private messages both ways, which the
--- client reads as "to"; the player's own messages are skipped anyway)
-local PRIVATE_MODES = {
-    [MessageModes.PrivateFrom] = true, [MessageModes.PrivateTo] = true,
-    [MessageModes.GamemasterPrivateFrom] = true, [MessageModes.GamemasterPrivateTo] = true,
-}
-local unread, unreadPrivate = 0, false
-
-local function updateChatBadge()
-    if not chatButton then
+-- Unread badge on the chat button, while the chat is closed: what players
+-- and channels wrote in tabs not read yet (game_console counts them)
+function updateChatBadge()
+    local console = modules.game_console
+    if not chatButton or not (console and console.getUnread) then
         return
     end
-    local badge = chatButton:getChildById('badge')
-    badge:setVisible(unread > 0)
-    badge:setText(unread > 99 and '99+' or tostring(unread))
-    -- private messages stand out
-    badge:setImageColor(unreadPrivate and '#9b3fd6' or '#d23030')
+    local count, private = console.getUnread()
+    console.updateBadge(chatButton:getChildById('badge'), chatVisible and 0 or count, private, 99)
 end
 
 -- The console raises itself when a message arrives or is sent; the chat
@@ -500,27 +485,21 @@ local function keepChatButtonOnTop()
     end
 end
 
-local function onTalk(name, level, mode)
-    keepChatButtonOnTop()
-    if chatVisible or not COUNTED_MODES[mode] then
-        return
+local function hideMessageNotice()
+    if messageNotice then
+        removeEvent(messageNotice.hideEvent)
+        messageNotice:hide()
     end
-    local player = g_game.getLocalPlayer()
-    if player and name == player:getName() then
-        return
-    end
-    unread = unread + 1
-    unreadPrivate = unreadPrivate or PRIVATE_MODES[mode] == true
-    updateChatBadge()
 end
 
 local function setChatVisible(visible)
     chatVisible = visible
     if visible then
-        unread, unreadPrivate = 0, false
-        updateChatBadge()
+        hideMessageNotice()
     end
+    -- (showing it marks the tab in front as read)
     gameInterface().getBottomPanel():setVisible(visible)
+    updateChatBadge()
     chatButton:setChecked(visible)
     chatButton.icon:setImageSource(visible and '/images/ui/ot/icons/chat_on' or '/images/ui/ot/icons/chat')
     -- The joystick would cover the console
@@ -549,6 +528,40 @@ local function setChatVisible(visible)
             end })
         end
     end
+end
+
+-- The message on as many lines as the notice has, then "..."
+local function fitNoticeText(message)
+    local label = messageNotice:getChildById('text')
+    local text = message
+    label:setText(text)
+    while label:getTextSize().height > label:getHeight() and #text > 3 do
+        text = text:sub(1, -4)
+        label:setText(text .. '...')
+    end
+end
+
+-- A private message: a short notice off the game view while the chat is
+-- closed, at the top (portrait: the panels' strip; landscape: the left
+-- column). While it is open its tabs show it. False without the touch layout.
+function showMessageNotice(name, message)
+    if not messageNotice then
+        return false
+    end
+    if chatVisible then
+        return true
+    end
+    messageNotice:getChildById('name'):setText(name)
+    messageNotice.onClick = function()
+        setChatVisible(true)
+        modules.game_console.showPrivateMessages(name)
+    end
+    messageNotice:show()
+    messageNotice:raise()
+    fitNoticeText((message:gsub('%s+', ' ')))
+    removeEvent(messageNotice.hideEvent)
+    messageNotice.hideEvent = scheduleEvent(hideMessageNotice, NOTICE_TIME)
+    return true
 end
 
 local function updateStats()
@@ -1086,6 +1099,14 @@ local function layout()
     console:setMargin(0)
     console:setHeight(math.floor((height - TOOLBAR_HEIGHT) * (portrait and 0.4 or 0.5)))
     console:setVisible(chatVisible)
+    -- the tabs get the room of the buttons that do nothing here (the chat
+    -- button shows and hides the chat; there is no room for a second pane)
+    local chat = modules.game_console.consolePanel
+    for _, id in ipairs({ 'extendedViewDraggable', 'extendedViewHide', 'exivaOption', 'readOnlyButton' }) do
+        local button = chat:getChildById(id)
+        button:setWidth(0)
+        button:hide()
+    end
 
     -- The panels (panels.lua): in the free areas off the game view. Portrait:
     -- the strip above it. Landscape: the tops of the side columns, above
@@ -1105,6 +1126,20 @@ local function layout()
             width = mapLeft - 2 * PANEL_MARGIN, height = available - joystickHeight - 3 * PANEL_MARGIN })
         table.insert(regions, { x = rootRect.x + mapLeft + mapWidth + PANEL_MARGIN, y = rootRect.y + PANEL_MARGIN,
             width = width - mapLeft - mapWidth - 2 * PANEL_MARGIN, height = LANDSCAPE_PANEL_ROOM - PANEL_MARGIN })
+    end
+    -- the notice of a private message: at the top of the first of them, over
+    -- the toolbar when a tall hotbar left no strip
+    local noticeHeight = portrait and NOTICE_HEIGHT.portrait or NOTICE_HEIGHT.landscape
+    messageNotice:breakAnchors()
+    messageNotice:setMargin(0)
+    messageNotice:addAnchor(AnchorLeft, 'parent', AnchorLeft)
+    messageNotice:setMarginLeft(PANEL_MARGIN)
+    messageNotice:setSize({ width = regions[1].width, height = noticeHeight })
+    if regions[1].height >= noticeHeight then
+        messageNotice:addAnchor(AnchorTop, 'parent', AnchorTop)
+        messageNotice:setMarginTop(PANEL_MARGIN)
+    else
+        messageNotice:addAnchor(AnchorBottom, 'parent', AnchorBottom)
     end
     layoutEquipment(regions)
     placePanels(regions)
@@ -1209,6 +1244,7 @@ end
 
 local function onGameEnd()
     stopGameInfo()
+    hideMessageNotice()
     setupOfferReady = false
     -- (a dropped connection being reconnected takes the setup up again)
     stopUiSetup(modules.client_reconnect and modules.client_reconnect.willReconnect())
@@ -1233,7 +1269,7 @@ local function onGameStart()
     setChatVisible(false)
     -- Presets and hotbar settings are per character
     refreshHotbarPresetRow()
-    unread, unreadPrivate = 0, false
+    hideMessageNotice()
     updateChatBadge()
     -- The other modules lay themselves out on game start as well (the
     -- action bar rebuilds its buttons a little later)
@@ -1308,12 +1344,15 @@ function init()
         setChatVisible(not chatVisible)
     end
 
+    messageNotice = g_ui.createWidget('MobileMessageNotice', root)
+    messageNotice:setId('mobileMessageNotice')
+
     -- In the menu (top menu): move and resize the pieces of this layout
     editLayoutButton = modules.client_topmenu.addTopRightToggleButton('mobileEditLayoutButton',
         tr('Edit layout'), '/mods/client_mobile/images/edit_layout', toggleEditLayout)
 
     connect(root, { onGeometryChange = layout })
-    connect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd, onTalk = onTalk })
+    connect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd, onTalk = keepChatButtonOnTop })
     connect(LocalPlayer, { onHealthChange = updateStats, onManaChange = updateStats })
     if g_game.isOnline() then
         onGameStart()
@@ -1329,7 +1368,7 @@ function terminate()
     local root = gameInterface().getRootPanel()
     root:setImageSource('')
     disconnect(root, { onGeometryChange = layout })
-    disconnect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd, onTalk = onTalk })
+    disconnect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd, onTalk = keepChatButtonOnTop })
     stopEditLayout()
     if editLayoutButton then
         editLayoutButton:destroy()
@@ -1349,7 +1388,9 @@ function terminate()
     toolbar:destroy()
     stats:destroy()
     chatButton:destroy()
-    toolbar, stats, chatButton = nil, nil, nil
+    hideMessageNotice()
+    messageNotice:destroy()
+    toolbar, stats, chatButton, messageNotice = nil, nil, nil, nil
 end
 
 -- The touch layout without a game (the UI gallery, tools/ui-gallery): the

@@ -28,6 +28,8 @@ local SETTINGS = {
                 help = 'Dragging a stack of items moves all of it without asking how many.' },
             { key = 'showUnopenedCorpses', kind = 'toggle', text = 'Shine on my unopened corpses',
                 help = 'Corpses of monsters you or your party killed shine until one of you opens them.' },
+            { key = 'privateMessagesInTab', kind = 'toggle', text = 'Private messages in their own tab',
+                help = 'A new private message opens a tab in the chat. Off: it shows in the Local Chat.' },
             { key = 'hideSpellWordsInChat', kind = 'toggle', text = 'Hide spell words in chat',
                 help = 'Spell words (exura, utani hur...) are not shown in the chat.' },
             { key = 'blueNpcNames', kind = 'toggle', text = 'Blue NPC names',
