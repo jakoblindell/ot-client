@@ -97,16 +97,17 @@ local function getSpellCooldownRemaining(spellId)
 end
 
 local function getSpellGroupCooldownRemaining(spellData)
+    -- the exhaust that all spells and runes share (7.x servers)
+    local maxRemaining = getServerCooldownRemaining('spell')
     if not spellData or not spellData.group or not spellGroupCooldownCache then
-        return 0
+        return maxRemaining
     end
 
     local groupIds = spellData._cachedGroupIds or Spells.getGroupIds(spellData)
     if not groupIds then
-        return 0
+        return maxRemaining
     end
 
-    local maxRemaining = 0
     local now = g_clock.millis()
     for _, groupId in pairs(groupIds) do
         local groupCooldown = spellGroupCooldownCache[groupId]

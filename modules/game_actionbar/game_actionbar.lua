@@ -420,6 +420,7 @@ function ActionBarController:onGameStart()
     hotkeyItemList = {}
     spellGroupPressed = {}
     spellGroupCooldownCache = {}
+    resetServerCooldowns()
     for i = 1, #actionBars do
         setupActionBar(i)
     end
@@ -436,6 +437,7 @@ function ActionBarController:onGameEnd()
     isLoaded = false
     cleanupMultiActionState()
     spellGroupCooldownCache = {}
+    resetServerCooldowns()
     for _, actionbar in pairs(activeActionBars) do
         unbindActionBarEvent(actionbar)
     end

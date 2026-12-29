@@ -150,9 +150,11 @@ bool DrawPool::updateHash(const DrawMethod& method, const Texture* texture, cons
         size_t hash = state.hash;
 
         if (method.type == DrawMethodType::TRIANGLE) {
-            if (!method.a.isNull()) stdext::hash_union(hash, method.a.hash());
-            if (!method.b.isNull()) stdext::hash_union(hash, method.b.hash());
-            if (!method.c.isNull()) stdext::hash_union(hash, method.c.hash());
+            // (corners can lie between pixels: hashed in 1/64 pixels)
+            for (const auto& corner : { method.a, method.b, method.c }) {
+                if (!corner.isNull())
+                    stdext::hash_union(hash, Point(static_cast<int>(corner.x * 64), static_cast<int>(corner.y * 64)).hash());
+            }
         } else if (method.type == DrawMethodType::BOUNDING_RECT) {
             if (method.intValue) stdext::hash_combine(hash, method.intValue);
         } else {
