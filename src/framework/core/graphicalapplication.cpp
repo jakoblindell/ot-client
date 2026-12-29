@@ -162,6 +162,8 @@ void GraphicalApplication::mainLoop() {
         g_drawPool.draw();
     }
     takePendingScreenshot();
+    // (the browser shows the picture itself; the window tells the page of the first)
+    g_window.swapBuffers();
 
     if (m_graphicFrameCounter.update()) {
         g_dispatcher.addEvent([this, fps = FPS()] {
