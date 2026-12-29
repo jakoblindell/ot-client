@@ -81,4 +81,13 @@ check('crash 3: the login screen', resumeGame() == false)
 reset() play('Knight') start() resumeGame() play('Knight') start() resumeGame() play('Knight') run(60 * 1000) start()
 check('a minute of play starts the count over', resumeGame() == true)
 
+reset() play('Knight')
+local back = true
+for i = 1, 5 do now = now + 90 start() back = back and resumeGame() == true play('Knight') now = now + 20 end
+check('away for a while five times, twenty seconds of play each: logs in every time', back)
+
+reset() play('Knight') now = now + 600 start()
+for i = 1, 2 do check('crash ' .. i .. ' during the login: logs in', resumeGame() == true) now = now + 10 start() end
+check('crash 3 during the login: the login screen', resumeGame() == false)
+
 if fails > 0 then print(fails .. ' failed') os.exit(1) end

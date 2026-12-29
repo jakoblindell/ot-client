@@ -11,8 +11,9 @@
 local SETTING = 'resumeGame'
 -- Away longer than this: the login screen, as after any other visit
 local MAX_AWAY = 60 * 60
--- Starts that did not lead to a minute of play: a client that keeps crashing
--- in the game stops at the login screen
+-- Starts within a minute of the one before (or of entering the game): a
+-- client that keeps crashing in the game stops at the login screen. A phone
+-- that ends the page each time the player is away longer is no crash.
 local MAX_TRIES = 2
 local STEADY_AFTER = 60 * 1000
 local WRITE_EVERY = 5 * 60 * 1000
@@ -87,7 +88,7 @@ function resumeGame()
         return false
     end
     local away = os.time() - (tonumber(note.at) or 0)
-    tries = tonumber(note.tries) or 0
+    tries = away * 1000 < STEADY_AFTER and tonumber(note.tries) or 0
     if away < 0 or away > MAX_AWAY or tries >= MAX_TRIES or not EnterGame.hasSavedLogin() then
         forgetGame()
         return false
@@ -95,6 +96,7 @@ function resumeGame()
     g_logger.info('Reconnect: the page was closed during a game ' .. away .. ' s ago, logging in again')
     tries = tries + 1
     note.tries = tries
+    note.at = os.time()
     g_settings.setNode(SETTING, note)
     g_settings.save()
     resuming = note

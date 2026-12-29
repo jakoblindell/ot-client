@@ -407,13 +407,89 @@
       function showProgress(text) {
         const title = document.getElementById("title-text");
         if (gameDrawn || title.textContent.startsWith("Runtime error")) return;
-        title.textContent = text;
+        title.textContent = text + (text && startedAnew ? " (" + startedAnew + ")" : "");
       }
       // Called by BrowserWindow after the first picture
-      window.otFirstFrame = function () {
+      window.otFirstFrame = function (pictures) {
         showProgress("");
         gameDrawn = true;
+        watchPicture(pictures);
       };
+      // A phone may take the graphics of a page in the background away, and
+      // the game does not always get them back: the page stays black
+      // (ot-client#292). When the player comes back and no picture follows
+      // within a few seconds, the page starts anew; client_reconnect then
+      // goes back into the game.
+      // pictures: [how many were drawn, 0 = the graphics are there, 1 = they
+      // were lost, 2 = they are being made again]
+      function watchPicture(pictures) {
+        const EVERY_MS = 250;
+        const LOOKS = 16; // (counted, not timed: a phone may hold the page still)
+        const small = document.createElement("canvas");
+        small.width = small.height = 32;
+        const pen = small.getContext("2d", { willReadFrequently: true });
+        let readable = false; // this browser lets us see the game's picture
+        let looking = null;
+
+        function isBlack() {
+          try {
+            pen.clearRect(0, 0, 32, 32);
+            pen.drawImage(document.getElementById("canvas"), 0, 0, 32, 32);
+            const data = pen.getImageData(0, 0, 32, 32).data;
+            for (let i = 0; i < data.length; i += 4) {
+              if (data[i] > 12 || data[i + 1] > 12 || data[i + 2] > 12) return false;
+            }
+          } catch (e) {}
+          return true;
+        }
+        let tries = 0;
+        const first = setInterval(function () {
+          readable = document.visibilityState === "visible" && !isBlack();
+          if (readable || ++tries >= 30) clearInterval(first);
+        }, 2000);
+
+        function look() {
+          clearInterval(looking);
+          const before = Atomics.load(pictures, 0);
+          let left = LOOKS;
+          looking = setInterval(function () {
+            if (document.visibilityState !== "visible") return clearInterval(looking);
+            const drawing = Atomics.load(pictures, 0) - before >= 3;
+            const black = readable && isBlack();
+            if (drawing && !black) return clearInterval(looking);
+            if (--left > 0) return;
+            clearInterval(looking);
+            const state = Atomics.load(pictures, 1);
+            startAnew(state === 1 ? "graphics lost" : state === 2 ? "graphics not made again"
+              : drawing ? "black picture" : "no new picture");
+          }, EVERY_MS);
+        }
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") look();
+          else clearInterval(looking);
+        });
+      }
+      // Loads the page again once the site answers: without a connection the
+      // player would end up on the browser's error page
+      function startAnew(why) {
+        console.warn("No picture after coming back (" + why + "): starting anew");
+        if (document.visibilityState !== "visible") return;
+        fetch(window.location.pathname, { method: "HEAD", cache: "no-store" }).then(function (answer) {
+          if (!answer.ok) throw new Error(answer.status);
+          try { sessionStorage.setItem("otclient-anew", why); } catch (e) {}
+          window.location.reload();
+        }).catch(function () {
+          setTimeout(startAnew, 2000, why);
+        });
+      }
+      // (why the page started anew stays readable while it loads: a phone has
+      // no console to look in)
+      let startedAnew = "";
+      try {
+        startedAnew = sessionStorage.getItem("otclient-anew") || "";
+        sessionStorage.removeItem("otclient-anew");
+      } catch (e) {}
+      if (startedAnew) showProgress("Loading...");
       function startGame() {
         document.getElementById("start").style.display = "none";
         callMain();
@@ -467,6 +543,36 @@
           ev.stopPropagation();
         });
       }
+      // A browser's storage that does not answer when it is opened (seen on
+      // phones, back from the background) is an error after a while. The
+      // start waits for three of these, without a limit of its own: the
+      // saved files, the kept game files and Emscripten's (ot-client#292).
+      (function () {
+        const ANSWER_MS = 5000;
+        if (typeof IDBFactory === "undefined") return;
+        const open = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function () {
+          const request = open.apply(this, arguments);
+          const timer = setTimeout(function () {
+            // (an answer after all: nobody waits for it any more)
+            request.onsuccess = function () { request.result.close(); };
+            const failed = request.onerror;
+            request.onerror = null;
+            if (failed) {
+              failed.call(request, {
+                type: "error",
+                target: { error: new Error("no answer from the browser's storage") },
+                preventDefault: function () {},
+                stopPropagation: function () {},
+              });
+            }
+          }, ANSWER_MS);
+          ["success", "error", "upgradeneeded"].forEach(function (type) {
+            request.addEventListener(type, function () { clearTimeout(timer); });
+          });
+          return request;
+        };
+      })();
       // The saved files (/user) in IndexedDB, for a browser that closes the
       // page's storage while it is in the background, as phones do
       // (ot-client#270). Emscripten's IDBFS keeps such a dead connection and
@@ -510,16 +616,28 @@
           try { if (db) db.close(); } catch (e) {}
         }
 
+        // (no answer is an error too: the game would never start, a black or
+        // loading page for good; ot-client#292)
         function load(m, left, callback) {
           mount = m;
-          IDBFS.syncfs(m, true, function (err) {
+          var answered = false;
+          var timer = setTimeout(answer, ANSWER_MS, "no answer from the browser's storage");
+          function answer(err) {
+            if (answered) return;
+            answered = true;
+            clearTimeout(timer);
             if (err && left > 1) {
               drop(m.mountpoint, IDBFS.dbs[m.mountpoint]);
               return load(m, left - 1, callback);
             }
             loaded = !err;
             callback(err);
-          });
+          }
+          try {
+            IDBFS.syncfs(m, true, answer);
+          } catch (e) {
+            answer(e);
+          }
         }
 
         function attempt(left) {

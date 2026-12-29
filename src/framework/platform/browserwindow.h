@@ -24,6 +24,7 @@
 
 #ifdef __EMSCRIPTEN__
 
+#include <array>
 #include <atomic>
 #include "platformwindow.h"
 #include <emscripten/emscripten.h>
@@ -109,6 +110,11 @@ private:
     // handled in poll()
     enum : int32_t { GL_CONTEXT_LOST = 1, GL_CONTEXT_RESTORED = 2 };
     std::atomic<int32_t> m_glContextEvents{ 0 };
+    // For the page (browser/shell.html), which watches whether the game still
+    // draws when the player comes back to it (ot-client#292): the number of
+    // pictures drawn, and whether the graphics are there (0), lost (1) or
+    // being made again (2)
+    std::array<std::atomic<int32_t>, 2> m_pictures{};
     // the screen changed size while the context was lost
     bool m_canvasSizePending = false;
     void applyCanvasSize(bool force);
