@@ -46,6 +46,17 @@ local function isLeader()
     return player ~= nil and leader ~= nil and player:getName() == leader.name
 end
 
+-- The server refuses to switch sharing or to leave in a fight, and its message
+-- is behind this page: say it here
+local function refusedInFight(message)
+    local player = g_game.getLocalPlayer()
+    if player and bit.band(player:getStates(), PlayerStates.Swords) ~= 0 then
+        showHelp(message)
+        return true
+    end
+    return false
+end
+
 local function renderSharing(list)
     local on = party.sharing ~= 'off'
     heading(list, tr('Shared experience'))
@@ -61,13 +72,15 @@ local function renderSharing(list)
         check:setChecked(on)
         -- (the tick follows the server's answer: it refuses in a fight)
         check.onClick = function()
-            g_game.partyShareExperience(not on)
+            if not refusedInFight(tr('You can switch shared experience when your fight is over.')) then
+                g_game.partyShareExperience(not on)
+            end
         end
     end
     if party.sharing == 'on' then
         text(list, tr('Active: +%d%% experience, shared equally.', party.bonus or 0), 'PartySharing'):setOn(true)
     elseif on then
-        text(list, tr('Not active now. %s', party.reason or ''), 'PartySharing')
+        text(list, tr('On, but waiting. %s', party.reason or ''), 'PartySharing')
     elseif isLeader() then
         text(list, tr('Off: everyone gets experience for their own damage.'), 'OtHint')
     else
@@ -115,7 +128,9 @@ local function render()
     leave:setText(tr('Leave party'))
     leave:setMarginTop(12)
     leave.onClick = function()
-        g_game.partyLeave()
+        if not refusedInFight(tr('You can leave the party when your fight is over.')) then
+            g_game.partyLeave()
+        end
     end
     -- keep the place in the list when the party changed
     addEvent(function()
