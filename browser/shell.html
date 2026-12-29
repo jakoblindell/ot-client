@@ -397,7 +397,8 @@
         console.error(payload);
         const title = document.getElementById("title-text");
         if (title) {
-          title.innerHTML = "Runtime error – check console";
+          // (what went wrong too: a phone has no console to look in)
+          title.textContent = "Runtime error: " + payload.split("\n")[0].slice(0, 200);
         }
       }
       function startGame() {
@@ -453,6 +454,112 @@
           ev.stopPropagation();
         });
       }
+      // The saved files (/user) in IndexedDB, for a browser that closes the
+      // page's storage while it is in the background, as phones do
+      // (ot-client#270). Emscripten's IDBFS keeps such a dead connection and
+      // throws on it, and the game waited for the answer of its own writes
+      // (fsync), which then never came: it froze.
+      // - The game never waits: its files are in memory, a write only asks
+      //   for a save here.
+      // - One save at a time. A save that fails or gets no answer closes the
+      //   connection and is tried again on a new one, then again when the
+      //   page is back or with the next write.
+      // - Nothing is saved before the stored files are loaded: a save makes
+      //   the storage equal to the files here, and would delete the others.
+      function savedFiles() {
+        var TRIES = 3;
+        var ANSWER_MS = 5000;
+        var mount = null;
+        var loaded = false;
+        var saving = false;
+        var wanted = false;
+
+        var getDB = IDBFS.getDB;
+        IDBFS.getDB = function (name, callback) {
+          getDB(name, function (err, db) {
+            if (db && !db.onclose) {
+              db.onclose = function () { drop(name, db); };
+            }
+            callback(err, db);
+          });
+        };
+        // (its db.transaction() throws on a closed connection)
+        var reconcile = IDBFS.reconcile;
+        IDBFS.reconcile = function (src, dst, callback) {
+          try {
+            reconcile(src, dst, callback);
+          } catch (e) {
+            callback(e);
+          }
+        };
+        function drop(name, db) {
+          if (db && IDBFS.dbs[name] === db) delete IDBFS.dbs[name];
+          try { if (db) db.close(); } catch (e) {}
+        }
+
+        function load(m, left, callback) {
+          mount = m;
+          IDBFS.syncfs(m, true, function (err) {
+            if (err && left > 1) {
+              drop(m.mountpoint, IDBFS.dbs[m.mountpoint]);
+              return load(m, left - 1, callback);
+            }
+            loaded = !err;
+            callback(err);
+          });
+        }
+
+        function attempt(left) {
+          var answered = false;
+          var name = mount.mountpoint;
+          function answer(err) {
+            if (answered) return;
+            answered = true;
+            clearTimeout(timer);
+            if (!err) {
+              saving = false;
+              if (wanted) save();
+              return;
+            }
+            drop(name, IDBFS.dbs[name]);
+            if (left > 1) return attempt(left - 1);
+            saving = false;
+            wanted = true;
+            console.warn("Saving settings failed: " + err);
+          }
+          var timer = setTimeout(function () { answer("no answer from the browser's storage"); }, ANSWER_MS);
+          try {
+            IDBFS.syncfs(mount, false, answer);
+          } catch (e) {
+            answer(e);
+          }
+        }
+        function save() {
+          wanted = true;
+          if (saving || !loaded) return;
+          saving = true;
+          wanted = false;
+          attempt(TRIES);
+        }
+
+        var asked = false;
+        IDBFS.queuePersist = function () {
+          if (asked) return;
+          asked = true;
+          setTimeout(function () { asked = false; save(); }, 0);
+        };
+        return {
+          type: Object.assign({}, IDBFS, {
+            syncfs: function (m, populate, callback) {
+              if (populate) return load(m, TRIES, callback);
+              IDBFS.queuePersist();
+              callback(null);
+            },
+          }),
+          save: save,
+          retry: function () { if (wanted) save(); },
+        };
+      }
       var Module = {
         locateFile: function (path) {
           const baseURL =
@@ -467,7 +574,8 @@
           function () {
             addRunDependency("syncfs");
             if (!FS.analyzePath("/user").exists) FS.mkdir("/user");
-            FS.mount(IDBFS, { autoPersist: true }, "/user");
+            var saved = savedFiles();
+            FS.mount(saved.type, { autoPersist: true }, "/user");
             FS.syncfs(true, function (err) {
               if (err) {
                 Module.print(err);
@@ -477,19 +585,12 @@
               // background or away. iOS suspends or drops a hidden page
               // without notice (beforeunload is unreliable there), and
               // autoPersist alone may still be busy with the last write.
-              var flushing = false;
-              function flush() {
-                if (flushing) return;
-                flushing = true;
-                FS.syncfs(false, function (e) {
-                  flushing = false;
-                  if (e) Module.print("Saving settings failed: " + e);
-                });
-              }
+              // Back again: what could not be written then is written now.
               document.addEventListener("visibilitychange", function () {
-                if (document.visibilityState === "hidden") flush();
+                if (document.visibilityState === "hidden") saved.save();
+                else saved.retry();
               });
-              window.addEventListener("pagehide", flush);
+              window.addEventListener("pagehide", saved.save);
             });
           },
         ],
