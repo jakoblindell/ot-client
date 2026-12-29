@@ -149,7 +149,7 @@ local function close()
     end
 end
 
-local function showHelp(text)
+function showHelp(text)
     if helpBox then
         helpBox:destroy()
     end
@@ -770,7 +770,8 @@ local HUB_SECTIONS = {
         { text = 'Daily', icon = 3218, action = function() showTasks('daily', 'daily') end },
     } },
     { title = 'SOCIAL', buttons = {
-        { text = 'Party', icon = 6578 },
+        -- ("Soon" with a server that doesn't send the party, party.lua)
+        { text = 'Party', icon = 6578, available = function() return hasParty() end, action = function() showParty() end },
         { text = 'Guild', icon = 3415 },
         { text = 'Channels', icon = 3505, action = function() close(); g_game.requestChannels() end },
     } },
@@ -955,7 +956,7 @@ function openHub()
             else
                 button.item:setItemId(entry.icon)
             end
-            if entry.action then
+            if entry.action and (not entry.available or entry.available()) then
                 button.onClick = entry.action
             else
                 button:setEnabled(false)
