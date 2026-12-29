@@ -34,6 +34,8 @@ Classic Tibia materials, nothing new to draw:
 | `OtLabel` | A setting's or field's name (11 px bold) |
 | `OtText` / `OtHint` | Body text / quieter grey help text (wrap) |
 | `OtTextBackdrop` | A see-through dark box behind text shown over the game view (on-screen messages); its module sizes it to the text |
+| `OtBadge` / `OtBadgeSmall` | A count of unread messages on a button (24 px) or a chat tab (18 px); red, and purple (`on`) when a private message is among them |
+| `OtUnreadDot` | The same without a count, on the arrow to tabs that do not fit |
 | `OtButton` | Any button, 40 px high; `checked`/`on` = selected |
 | `OtButtonPrimary` | The main action of a screen (Confirm, Buy, Done): gold edge, gold text |
 | `OtButtonDanger` | Logout, Delete, Reset: red |
@@ -49,7 +51,8 @@ Classic Tibia materials, nothing new to draw:
 Tokens (`&ot-…` in the same file): fonts `$ot-font-title`, `$ot-font-label`,
 `$ot-font-text`, `$ot-font-small`; colours `$ot-text`, `$ot-text-strong`,
 `$ot-text-muted`, `$ot-gold`, `$ot-positive` (green: you can afford it),
-`$ot-negative` (red: you cannot), `$ot-backdrop`, `$ot-text-backdrop` (55%
+`$ot-negative` (red: you cannot), `$ot-unread` and
+`$ot-unread-private` (the badges), `$ot-backdrop`, `$ot-text-backdrop` (55%
 black behind text over the game view: the text reads on bright floors and the
 game still shows through), `$ot-line` (between list rows), `$ot-row-pressed`;
 paper `$ot-paper`,

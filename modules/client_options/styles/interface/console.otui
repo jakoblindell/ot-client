@@ -85,8 +85,8 @@ UIWidget
     height: 22
   
     OptionCheckBox
-      id: showPrivateMessagesInConsole
-      !text: tr('Show private messages')
+      id: privateMessagesInTab
+      !text: tr('Open a tab for new private messages')
 
   SmallReversedQtPanel
     anchors.left: parent.left

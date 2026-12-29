@@ -115,20 +115,40 @@ MobileChatButton < UIButton
     phantom: true
 
   // Unread messages while the chat is closed
-  Label
+  OtBadge
     id: badge
-    size: 24 24
     anchors.top: parent.top
     anchors.right: parent.right
     margin-top: -8
     margin-right: -8
-    image-source: /mods/client_mobile/images/badge
-    image-color: #d23030
-    text-align: center
-    font: verdana-11px-rounded
-    color: #ffffff
+
+// A private message that arrives while the chat is closed: who and what, off
+// the game view, for a few seconds. A tap opens it in the chat.
+MobileMessageNotice < OtPanel
+  height: 44
+  padding: 4 10
+  focusable: false
+  visible: false
+
+  OtLabel
+    id: name
+    anchors.top: parent.top
+    anchors.left: parent.left
+    anchors.right: parent.right
+    height: 16
+    color: $ot-gold
     phantom: true
-    visible: false
+
+  OtText
+    id: text
+    anchors.top: prev.bottom
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    margin-top: 2
+    text-auto-resize: false
+    text-align: topLeft
+    phantom: true
 
 // A panel as a piece of the layout (panels.lua): the windows in it (mini
 // windows bring their own title bar)

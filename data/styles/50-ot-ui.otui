@@ -22,6 +22,9 @@
 &ot-danger-text: #ffffff
 &ot-positive: #70d070
 &ot-negative: #e05050
+// Unread messages: from channels and nearby, and private ones
+&ot-unread: #d23030
+&ot-unread-private: #9b3fd6
 &ot-backdrop: #000000a0
 // The line between list rows, and a row under the finger
 &ot-line: #ffffff14
@@ -142,6 +145,30 @@ OtTextBackdrop < UIWidget
   padding: 2 6
   phantom: true
   focusable: false
+
+// How many messages are unread, on a button (OtBadge) or a chat tab
+// (OtBadgeSmall); $on: a private message is among them
+OtBadge < UIWidget
+  size: 24 24
+  image-source: /images/ui/ot/badge
+  image-color: $ot-unread
+  text-align: center
+  font: $ot-font-text
+  color: $ot-text-strong
+  phantom: true
+  focusable: false
+  visible: false
+  $on:
+    image-color: $ot-unread-private
+
+OtBadgeSmall < OtBadge
+  size: 18 18
+  image-source: /images/ui/ot/badge_small
+
+// Something is unread further along (the arrow to tabs that do not fit)
+OtUnreadDot < OtBadge
+  size: 8 8
+  image-source: /images/ui/ot/dot
 
 // --- Buttons ----------------------------------------------------------------
 // Touch-sized (40 high). checked/on = selected: gold edge and gold text.
