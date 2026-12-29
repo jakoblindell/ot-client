@@ -44,6 +44,16 @@ local MORE_MENU = {
 
 local mirrorEvent
 local buttonRow
+local mirrorButtonStates
+
+-- A click that shows its result at once: waiting for the next mirrorEvent,
+-- the button would go up and in again, as if clicked twice (ot-client#291)
+local function clicked(action)
+    return function(button)
+        action(button)
+        mirrorButtonStates()
+    end
+end
 
 -- The hub (client_mobile, desktophub.lua), when there is one
 local function hub()
@@ -109,7 +119,7 @@ local function setInventory(ui)
             local button = g_ui.createWidget('ClassicPanelButton', ui)
             button:setId(entry[1])
             button:setText(tr(entry[2]))
-            button.onClick = entry[3]
+            button.onClick = clicked(entry[3])
         end
         ui.classicHub:setTooltip(tr('Hub: journal, character, tasks, settings'))
     end
@@ -158,7 +168,7 @@ local function setButtonRow(mainPanel, inventory)
         button:setId(entry.id)
         button:setText(tr(entry.text))
         button:setHeight(BUTTON_HEIGHT)
-        button.onClick = entry.action or showMoreMenu
+        button.onClick = clicked(entry.action or showMoreMenu)
     end
     -- Equal widths across the row
     local function layout()
@@ -176,7 +186,7 @@ local function setButtonRow(mainPanel, inventory)
     layout()
 end
 
-local function mirrorButtonStates()
+function mirrorButtonStates()
     if not buttonRow then
         return
     end
